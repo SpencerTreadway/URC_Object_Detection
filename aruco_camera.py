@@ -1,4 +1,5 @@
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass
 import os
 import shutil
@@ -6,6 +7,8 @@ import cv2
 import numpy as np
 import sys
 from camera_init import *
+
+Detection = tuple[int, float, float, float, float, float, float]
 
 @dataclass
 class DetectorConfig:
@@ -126,7 +129,7 @@ def clear_console() -> None:
     if command:
         os.system(command)
 
-def print_detection_table(detections: list[tuple[int, float, float, float, float, float, float]]) -> None:
+def print_detection_table(detections: list[Detection]) -> None:
     '''Print the current marker poses in a compact, stable table.'''
 
     clear_console()
@@ -142,13 +145,18 @@ def print_detection_table(detections: list[tuple[int, float, float, float, float
             f"{distance:>8.3f}  {bearing:>6.1f} deg  {elevation:>8.1f} deg"
         )
 
-def run(config: DetectorConfig) -> None:
-    '''Capture frames until the user presses q or Escape.'''
+def show_preview(window_name: str, frame: np.ndarray, detections: list[Detection]) -> bool:
+    '''Display bench diagnostics and return whether the user requested exit.'''
+    print_detection_table(detections)
+    cv2.imshow(window_name, frame)
+    return (cv2.waitKey(1) & 0xFF) in (ord("q"), 27)
 
-    # open the camera using the specified source from the configuration
-    camera = open_camera(config.camera_source)
-    # create the ArUco detector using the specified dictionary name from the configuration
+
+def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], None] | None = None, preview: bool = False,) -> None:
+    '''Capture frames and optionally deliver detections, including empty frames.'''
+
     detector = create_detector(config.dictionary_name)
+    camera = open_camera(config.camera_source)
     # initialize the camera matrix and distortion coefficients to None; they will be loaded or approximated later
     camera_matrix = None
     dist_coeffs = None
@@ -158,10 +166,8 @@ def run(config: DetectorConfig) -> None:
         while True:
             # read a frame from the camera
             success, frame = camera.read()
-            # if unsuccessful, print an error message and break the loop
             if not success:
-                print("Could not read a frame from the camera.")
-                break
+                raise RuntimeError("Could not read a frame from the camera.")
 
             # convert the frame to grayscale
             gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -173,8 +179,9 @@ def run(config: DetectorConfig) -> None:
             # if any markers were detected, process each detected marker
             if ids is not None:
                 # draw the detected markers on the original frame
-                cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-                draw_marker_corners(frame, corners)
+                if preview:
+                    cv2.aruco.drawDetectedMarkers(frame, corners, ids)
+                    draw_marker_corners(frame, corners)
                 # if the camera matrix has not been loaded or approximated yet, load it from a calibration file or approximate it
                 if camera_matrix is None:
                     # if a calibration file is specified in the configuration, load the camera matrix and distortion coefficients from that file
@@ -189,14 +196,18 @@ def run(config: DetectorConfig) -> None:
                     else:
                         camera_matrix = approximate_camera_matrix(frame)
                         dist_coeffs = np.zeros((5, 1), dtype=np.float32)
+
+                    # print runtime information if preview enabled
+                    if preview:
+                        if not config.calibration_file:
+                            print(
+                                "Warning: using approximate camera calibration; "
+                                "distance is not accurate."
+                            )
                         print(
-                            "Warning: using approximate camera calibration; "
-                            "distance is not accurate."
+                            f"Using marker size {config.marker_size_m:.3f} m with "
+                            f"{frame.shape[1]}x{frame.shape[0]} frames."
                         )
-                    print(
-                        f"Using marker size {config.marker_size_m:.3f} m with "
-                        f"{frame.shape[1]}x{frame.shape[0]} frames."
-                    )
 
                 # estimate the rotation and translation vectors for each detected marker using the detected corners, marker size, camera matrix, and distortion coefficients
                 rvecs, tvecs = estimate_marker_poses(
@@ -206,17 +217,17 @@ def run(config: DetectorConfig) -> None:
                     dist_coeffs,
                 )
 
-                # for each detected marker, draw its coordinate axes on the frame and describe its pose in terms of position and orientation
                 for marker_id, rvec, tvec in zip(ids.flatten(), rvecs, tvecs):
-                    # draw the coordinate axes of the detected marker on the original frame using the estimated rotation and translation vectors, camera matrix, distortion coefficients, and half the marker size
-                    cv2.drawFrameAxes(
-                        frame,
-                        camera_matrix,
-                        dist_coeffs,
-                        rvec,
-                        tvec,
-                        config.marker_size_m / 2,
-                    )
+                    # draw the coordinate axes on the detected marker in the frame if preview is enabled
+                    if preview:
+                        cv2.drawFrameAxes(
+                            frame,
+                            camera_matrix,
+                            dist_coeffs,
+                            rvec,
+                            tvec,
+                            config.marker_size_m / 2,
+                        )
                     # describe the pose of the detected marker in terms of x, y, z coordinates, distance from the camera, horizontal bearing, and vertical elevation
                     x, y, z, distance, bearing, elevation = describe_pose(tvec)
                     # append the marker ID and its pose information to the detections list as a tuple
@@ -224,19 +235,15 @@ def run(config: DetectorConfig) -> None:
                         (int(marker_id), x, y, z, distance, bearing, elevation)
                     )
 
-            # print the current marker poses in a compact, stable table format
-            print_detection_table(detections)
-
-            # display the original frame with the detected markers and their coordinate axes in a window with the specified name from the configuration
-            cv2.imshow(config.window_name, frame)
-            # wait for a key press for 1 millisecond and check if the pressed key is 'q' or Escape; if so, break the loop to exit
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):
+            if on_detections is not None:
+                on_detections(detections)
+            if preview and show_preview(config.window_name, frame, detections):
                 break
     finally:
         # release the camera and destroy all OpenCV windows when exiting the loop
         camera.release()
-        cv2.destroyAllWindows()
+        if preview:
+            cv2.destroyAllWindows()
 
 def parse_source(value: str) -> int | str:
     '''Treat numeric command-line sources as camera indices.'''
@@ -272,6 +279,11 @@ def main() -> None:
         default="color_camera_calibration.npz",
         help="NPZ calibration file (default: color_camera_calibration.npz)",
     )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="Run without the preview window or detection table",
+    )
     args = parser.parse_args()
 
     # create a DetectorConfig object using the parsed command-line arguments and run the main detection loop
@@ -282,7 +294,7 @@ def main() -> None:
         calibration_file=args.calibration,
     )
     # run the main detection loop with the specified configuration
-    run(config)
+    run(config, preview=not args.headless)
 
 # if the script is being run directly (not imported as a module), call the main function to start the program
 if __name__ == "__main__":
