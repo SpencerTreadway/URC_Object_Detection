@@ -1,5 +1,6 @@
 import numpy as np
 import pyrealsense2 as rs
+from camera_init import CALIBRATION_DIR
 from realsense_init import camera_matrix_from_intrinsics, try_start_camera
 
 # main function to start the camera and print its intrinsic parameters
@@ -31,8 +32,14 @@ def main() -> int:
         depth_camera_matrix = camera_matrix_from_intrinsics(depth_intrinsics)
 
         # save both calibration datasets as separate .npz files
-        np.savez("color_camera_calibration.npz", K=color_camera_matrix, dist=color_intrinsics.coeffs)
-        np.savez("depth_camera_calibration.npz", K=depth_camera_matrix, dist=depth_intrinsics.coeffs)
+        CALIBRATION_DIR.mkdir(exist_ok=True)
+        for name, matrix, intrinsics in [('color', color_camera_matrix, color_intrinsics), ('depth', depth_camera_matrix, depth_intrinsics)]:
+            np.savez(
+                CALIBRATION_DIR / f'{name}_camera_calibration.npz',
+                K=matrix,
+                dist=intrinsics.coeffs,
+                size=(intrinsics.width, intrinsics.height),
+            )
 
         # print the camera settings and intrinsic parameters
         print(f"Using RealSense camera settings: {settings}")
@@ -40,7 +47,7 @@ def main() -> int:
         print("Color Distortion Coefficients:", color_intrinsics.coeffs)
         print("Depth Intrinsic Camera Matrix:\n", depth_camera_matrix)
         print("Depth Distortion Coefficients:", depth_intrinsics.coeffs)
-        print("Saved calibration files: color_camera_calibration.npz and depth_camera_calibration.npz")
+        print(f'Saved calibration files in {CALIBRATION_DIR}')
         return 0
     # handle any runtime errors that occurred while trying to start the camera
     except RuntimeError as exc:

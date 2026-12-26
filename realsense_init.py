@@ -1,4 +1,5 @@
 import numpy as np
+import cv2
 import pyrealsense2 as rs
 
 # try starting the camera with different settings until one works
@@ -82,24 +83,29 @@ def get_depth_distance(depth_frame, x: int, y: int) -> float:
     # get the distance in meters at the specified pixel in the depth frame
     return float(depth_frame.get_distance(x, y))
 
+def orange_hammer_mask(frame: np.ndarray) -> np.ndarray:
+    '''Initial HSV heuristic for saturated orange plastic in a BGR frame.'''
+    
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    return cv2.inRange(hsv, (0, 90, 80), (22, 255, 255)) > 0
+
 def get_bounding_box_distance(
     depth_frame,
     bounding_box: tuple[int, int, int, int],
+    mask: np.ndarray | None = None,
 ) -> float:
-    '''Return the median distance in meters from the valid pixels in a bounding box.'''
+    '''Median axial depth in meters. Color boxes and masks require color-aligned Z16.'''
 
-    # unpack the bounding box coordinates into left, top, right, and bottom
+    depth = np.asanyarray(depth_frame.get_data())
+    height, width = depth.shape
     left, top, right, bottom = bounding_box
-    # check if the bounding box is valid (non-empty)
-    distances = []
-    # iterate over each pixel in the bounding box and collect valid depth distances
-    for y in range(top, bottom):
-        for x in range(left, right):
-            # get the distance at the current pixel in the depth frame
-            distance = get_depth_distance(depth_frame, x, y)
-            # if the distance is valid (greater than 0), add it to the list of distances
-            if distance > 0:
-                distances.append(distance)
-    if not distances:
-        raise RuntimeError("No valid depth data was found in the bounding box")
-    return float(np.median(distances))
+    roi = np.s_[max(0, top):min(height, max(0, bottom)), max(0, left):min(width, max(0, right))]
+    pixels = depth[roi]
+    valid = pixels > 0
+    if mask is not None:
+        if mask.shape != depth.shape:
+            raise ValueError('Expected a full-frame mask matching the depth image')
+        valid &= mask[roi].astype(bool)
+    if not valid.any():
+        raise RuntimeError('No valid depth data was found in the bounding box')
+    return float(np.median(pixels[valid]) * depth_frame.get_units())

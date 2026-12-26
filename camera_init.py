@@ -1,6 +1,10 @@
 import cv2
 import numpy as np
 import sys
+import warnings
+from pathlib import Path
+
+CALIBRATION_DIR = Path(__file__).resolve().parent / 'calibration'
 
 def open_camera(source: int | str) -> cv2.VideoCapture:
     '''Open a camera index or a video stream URL.'''
@@ -23,19 +27,16 @@ def open_camera(source: int | str) -> cv2.VideoCapture:
     # return the VideoCapture object
     return camera
 
-def load_calibration(path: str) -> tuple[np.ndarray, np.ndarray]:
+def load_calibration(path: str, expected_size: tuple[int, int] | None = None) -> tuple[np.ndarray, np.ndarray]:
     '''Load camera_matrix and distortion coefficients from an NPZ file.'''
 
-    # load the calibration data from the specified NPZ file
-    calibration = np.load(path)
-    try:
-        # return the camera_matrix and distortion coefficients from the calibration data
-        return calibration["K"], calibration["dist"]
-    except KeyError as error:
-        # raise a ValueError if the required arrays are not found in the calibration data
-        raise ValueError(
-            f"{path} must contain camera_matrix and dist_coeffs arrays"
-        ) from error
+    with np.load(path) as calibration:
+        if expected_size is not None:
+            if 'size' not in calibration:
+                warnings.warn(f'{path} lacks resolution metadata. Assuming {expected_size}', stacklevel=2)
+            elif tuple(calibration['size']) != expected_size:
+                raise ValueError(f'Calibration resolution differs from configured {expected_size}')
+        return calibration['K'], calibration['dist']
 
 def scale_camera_matrix(
     camera_matrix: np.ndarray,

@@ -1,0 +1,29 @@
+# Perception changelog
+
+Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learning](LEARNING.md) for a walkthrough.
+
+## 2026-12-26
+
+- Added platform-specific RealSense bindings to `requirements.txt`. macOS uses the community `pyrealsense2-macosx` build. Both packages expose `pyrealsense2`.
+
+## 2026-12-25 · `bb3099c`
+
+- Added recording provenance for 869 images. Training now holds out entire recordings, defaults to `yolo_by_recording/`, and rejects incompatible cached image splits.
+- Added `--align-depth` to DB3 extraction. Registered PNGs go to `aligned_depth/` alongside raw depth.
+- Vectorized median depth estimation and added an optional foreground mask and an orange hammer mask helper.
+- Added reusable `ObjectDetector.detect()` and `MarkerDetector.detect()` interfaces and a YOLO callback.
+- Added ArUco size profiles, resolved calibration paths relative to the repository, and added resolution metadata to new calibrations. Loading checks the configured size and warns when metadata is absent.
+
+The existing [hammer training run](runs/detect/orange_hammer/args.yaml) still uses the earlier mixed-recording split.
+
+## 2026-12-03 · `6196eb5`
+
+- Separated ArUco preview and console output from capture. Added an optional detection callback.
+
+## 2026-11-12 · `1e844f8`
+
+- Added YOLO training and camera inference, the orange hammer dataset, and the first trained weights.
+
+## 2026-10-29 · `afc0727`, `e6a4e40`
+
+- Added RealSense DB3 frame extraction and OWLv2-assisted annotation.
