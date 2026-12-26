@@ -283,6 +283,49 @@ def read_first_string(
     reader = CdrReader(row[0])
     return reader.string()
 
+def depth_to_color_transform(database, topics) -> np.ndarray:
+    '''Read librealsense reference-to-stream extrinsics in meters.'''
+    def transform(stream):
+        topic = f'/device_0/{stream}/tf/ref_0'
+        data = read_first_string(database, topics, topic)
+        if not data:
+            raise ValueError(f'Missing extrinsics on {topic}')
+        fields = dict(field.split('=') for field in data.split(';'))
+        matrix = np.eye(4)
+        # rs2_extrinsics stores the rotation in column-major order.
+        matrix[:3, :3] = np.array(fields['rotation'].split(','), float).reshape(3, 3, order='F')
+        matrix[:3, 3] = np.array(fields['translation'].split(','), float)
+        return matrix
+
+    return transform('sensor_1/Color_0') @ np.linalg.inv(transform('sensor_0/Depth_0'))
+
+def register_depth(depth, depth_info, color_info, scale, transform) -> np.ndarray:
+    '''Project undistorted Z16 samples onto the color grid, retaining nearest color Z.'''
+    if not scale or not np.isfinite(scale) or scale <= 0:
+        raise ValueError('Registration requires a positive depth scale')
+    if any(np.any(info['distortion_coefficients']) for info in (depth_info, color_info)):
+        raise ValueError('Registration requires undistorted images')
+    if depth.shape != (depth_info['height'], depth_info['width']) or depth.dtype != np.uint16:
+        raise ValueError('Depth image must match the Z16 camera profile')
+
+    kd = np.array(depth_info['camera_matrix']).reshape(3, 3)
+    kc = np.array(color_info['camera_matrix']).reshape(3, 3)
+    y, x = np.nonzero(depth)
+    z = depth[y, x] * scale
+    # Kc (R Kd^-1 [u,v,1]^T Z + t) gives homogeneous color pixels.
+    projection = kc @ transform[:3, :3] @ np.linalg.inv(kd)
+    offset = kc @ transform[:3, 3]
+    u, v, w = [(row[0] * x + row[1] * y + row[2]) * z + t for row, t in zip(projection, offset)]
+    height, width = color_info['height'], color_info['width']
+    valid = (w > 0) & (w <= 65535 * scale)
+    col = np.rint(u[valid] / w[valid]).astype(int)
+    line = np.rint(v[valid] / w[valid]).astype(int)
+    inside = (col >= 0) & (col < width) & (line >= 0) & (line < height)
+    aligned = np.full((height, width), np.inf)
+    np.minimum.at(aligned, (line[inside], col[inside]), w[valid][inside])
+    aligned[~np.isfinite(aligned)] = 0
+    return np.rint(aligned / scale).astype(np.uint16)
+
 # write the camera intrinsics and depth metadata to a JSON file.
 def write_intrinsics(
     path: Path,
@@ -290,15 +333,20 @@ def write_intrinsics(
     depth_info: dict[str, object],
     depth_scale: float | None,
     recording: Path,
+    transform: np.ndarray | None = None,
 ) -> None:
     # create a dictionary containing the camera intrinsics and depth metadata, including the source recording name, depth encoding, depth scale, color camera info, and depth camera info.
     output = {
         "source_recording": recording.name,
+        'depth_registered_to_color': False,
         "depth_encoding": "16-bit PNG in recorded sensor units",
         "depth_scale_m_per_unit": depth_scale,
         "color": color_info,
         "depth": depth_info,
     }
+    if transform is not None:
+        output['depth_to_color_m'] = transform.tolist()
+        output['aligned_depth'] = 'aligned_depth/ (color Z in recorded units, zero for missing pixels)'
     # write the output dictionary to a JSON file at the specified path with an indentation of 2 spaces for readability.
     with path.open("w") as file:
         json.dump(output, file, indent=2)
@@ -309,6 +357,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recording", type=Path, help="ROS 2 SQLite bag (.db3)")
     parser.add_argument("out_dir", type=Path)
+    parser.add_argument('--align-depth', action='store_true', help='Also save registered color-grid depth in aligned_depth/')
     parser.add_argument("--every", type=int, default=1, help="save every Nth matched pair")
     parser.add_argument("--max-frames", type=int, default=0, help="0 means no limit")
     parser.add_argument(
@@ -381,13 +430,18 @@ def main() -> int:
         # read the depth units from the database and convert it to a float if available
         depth_units = read_first_string(database, topics, DEPTH_UNITS_TOPIC)
         depth_scale = float(depth_units) if depth_units is not None else None
-        # write the camera intrinsics and depth metadata to a JSON file in the output directory
+        transform = None
+        if args.align_depth:
+            transform = depth_to_color_transform(database, topics)
+            aligned_dir = args.out_dir / 'aligned_depth'
+            aligned_dir.mkdir(exist_ok=True)
         write_intrinsics(
             args.out_dir / "intrinsics.json",
             color_info,
             depth_info,
             depth_scale,
             args.recording,
+            transform,
         )
 
         # create a CSV manifest file in the output directory to store information about the matched color and depth image pairs
@@ -430,6 +484,10 @@ def main() -> int:
                     raise RuntimeError(f"could not write color frame: {color_path}")
                 if not cv2.imwrite(str(depth_path), depth.image):
                     raise RuntimeError(f"could not write depth frame: {depth_path}")
+                if transform is not None:
+                    aligned = register_depth(depth.image, depth_info, color_info, depth_scale, transform)
+                    if not cv2.imwrite(str(aligned_dir / name), aligned):
+                        raise RuntimeError(f'Could not write aligned depth for {name}')
                 # write a row to the manifest file containing the index, timestamps, file paths, and message IDs of the matched color and depth image pair
                 writer.writerow(
                     [

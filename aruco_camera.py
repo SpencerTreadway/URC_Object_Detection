@@ -6,7 +6,11 @@ import shutil
 import cv2
 import numpy as np
 import sys
-from camera_init import *
+import warnings
+from camera_init import CALIBRATION_DIR, approximate_camera_matrix, load_calibration, open_camera, scale_camera_matrix
+
+MARKER_SIZES_M = {'test': 0.02, 'keyboard': 0.02, 'key': 0.01, 'route': 0.15}
+DEFAULT_CALIBRATION = str(CALIBRATION_DIR / 'color_camera_calibration.npz')
 
 Detection = tuple[int, float, float, float, float, float, float]
 
@@ -18,7 +22,7 @@ class DetectorConfig:
     camera_source: int | str = 0
     window_name: str = "ArUco camera"
     marker_size_m: float = 0.02
-    calibration_file: str | None = "color_camera_calibration.npz"
+    calibration_file: str | None = DEFAULT_CALIBRATION
     calibration_width: int = 640
     calibration_height: int = 480
 
@@ -152,15 +156,43 @@ def show_preview(window_name: str, frame: np.ndarray, detections: list[Detection
     return (cv2.waitKey(1) & 0xFF) in (ord("q"), 27)
 
 
+class MarkerDetector:
+    '''Estimate marker poses from externally supplied BGR frames.'''
+
+    def __init__(self, config: DetectorConfig):
+        self.config = config
+        self.detector = create_detector(config.dictionary_name)
+        self.size = (config.calibration_width, config.calibration_height)
+        self.matrix = None
+        if config.calibration_file:
+            self.matrix, self.dist = load_calibration(config.calibration_file, self.size)
+        else:
+            warnings.warn('Approximate calibration gives unreliable distances', stacklevel=2)
+            self.dist = np.zeros((5, 1), dtype=np.float32)
+
+    def detect(self, frame: np.ndarray, *, draw: bool = False) -> list[Detection]:
+        '''Return poses in camera coordinates. Only draw=True modifies the input.'''
+        corners, ids, _ = detect_markers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.detector)
+        if ids is None:
+            return []
+        if self.matrix is None:
+            matrix = approximate_camera_matrix(frame)
+        else:
+            matrix = scale_camera_matrix(self.matrix, self.size, frame.shape[1::-1])
+        size = self.config.marker_size_m
+        rvecs, tvecs = estimate_marker_poses(corners, size, matrix, self.dist)
+        if draw:
+            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
+            draw_marker_corners(frame, corners)
+            for rvec, tvec in zip(rvecs, tvecs):
+                cv2.drawFrameAxes(frame, matrix, self.dist, rvec, tvec, size / 2)
+        return [(int(marker), *describe_pose(tvec)) for marker, tvec in zip(ids.flatten(), tvecs)]
+
 def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], None] | None = None, preview: bool = False,) -> None:
     '''Capture frames and optionally deliver detections, including empty frames.'''
 
-    detector = create_detector(config.dictionary_name)
+    detector = MarkerDetector(config)
     camera = open_camera(config.camera_source)
-    # initialize the camera matrix and distortion coefficients to None; they will be loaded or approximated later
-    camera_matrix = None
-    dist_coeffs = None
-
     try:
         # continuously capture frames from the camera and process them until the user presses 'q' or Escape
         while True:
@@ -169,72 +201,7 @@ def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], No
             if not success:
                 raise RuntimeError("Could not read a frame from the camera.")
 
-            # convert the frame to grayscale
-            gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            # detect ArUco markers in the grayscale frame using the detector
-            corners, ids, _rejected = detect_markers(gray_frame, detector)
-
-            # initialize an empty list to hold the detected marker poses
-            detections = []
-            # if any markers were detected, process each detected marker
-            if ids is not None:
-                # draw the detected markers on the original frame
-                if preview:
-                    cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-                    draw_marker_corners(frame, corners)
-                # if the camera matrix has not been loaded or approximated yet, load it from a calibration file or approximate it
-                if camera_matrix is None:
-                    # if a calibration file is specified in the configuration, load the camera matrix and distortion coefficients from that file
-                    if config.calibration_file:
-                        camera_matrix, dist_coeffs = load_calibration(config.calibration_file)
-                        camera_matrix = scale_camera_matrix(
-                            camera_matrix,
-                            (config.calibration_width, config.calibration_height),
-                            (frame.shape[1], frame.shape[0]),
-                        )
-                    # if no calibration file is specified, approximate the camera matrix and set distortion coefficients to zero, while printing a warning message
-                    else:
-                        camera_matrix = approximate_camera_matrix(frame)
-                        dist_coeffs = np.zeros((5, 1), dtype=np.float32)
-
-                    # print runtime information if preview enabled
-                    if preview:
-                        if not config.calibration_file:
-                            print(
-                                "Warning: using approximate camera calibration; "
-                                "distance is not accurate."
-                            )
-                        print(
-                            f"Using marker size {config.marker_size_m:.3f} m with "
-                            f"{frame.shape[1]}x{frame.shape[0]} frames."
-                        )
-
-                # estimate the rotation and translation vectors for each detected marker using the detected corners, marker size, camera matrix, and distortion coefficients
-                rvecs, tvecs = estimate_marker_poses(
-                    corners,
-                    config.marker_size_m,
-                    camera_matrix,
-                    dist_coeffs,
-                )
-
-                for marker_id, rvec, tvec in zip(ids.flatten(), rvecs, tvecs):
-                    # draw the coordinate axes on the detected marker in the frame if preview is enabled
-                    if preview:
-                        cv2.drawFrameAxes(
-                            frame,
-                            camera_matrix,
-                            dist_coeffs,
-                            rvec,
-                            tvec,
-                            config.marker_size_m / 2,
-                        )
-                    # describe the pose of the detected marker in terms of x, y, z coordinates, distance from the camera, horizontal bearing, and vertical elevation
-                    x, y, z, distance, bearing, elevation = describe_pose(tvec)
-                    # append the marker ID and its pose information to the detections list as a tuple
-                    detections.append(
-                        (int(marker_id), x, y, z, distance, bearing, elevation)
-                    )
-
+            detections = detector.detect(frame, draw=preview)
             if on_detections is not None:
                 on_detections(detections)
             if preview and show_preview(config.window_name, frame, detections):
@@ -266,18 +233,19 @@ def main() -> None:
         default="DICT_4X4_50",
         help="OpenCV predefined ArUco dictionary name",
     )
+    parser.add_argument('--profile', choices=MARKER_SIZES_M, default='test')
     parser.add_argument(
         "--marker-size",
         type=float,
-        default=0.02,
+        default=None,
         metavar="METERS",
-        help="Printed side length of the marker in meters (default: 0.02)",
+        help="Override profile with black-bordered marker side in meters",
     )
     parser.add_argument(
         "--calibration",
         metavar="FILE.npz",
-        default="color_camera_calibration.npz",
-        help="NPZ calibration file (default: color_camera_calibration.npz)",
+        default=DEFAULT_CALIBRATION,
+        help="NPZ calibration file (default: calibration/color_camera_calibration.npz)",
     )
     parser.add_argument(
         "--headless",
@@ -290,7 +258,7 @@ def main() -> None:
     config = DetectorConfig(
         dictionary_name=args.dictionary,
         camera_source=parse_source(args.source),
-        marker_size_m=args.marker_size,
+        marker_size_m=MARKER_SIZES_M[args.profile] if args.marker_size is None else args.marker_size,
         calibration_file=args.calibration,
     )
     # run the main detection loop with the specified configuration
