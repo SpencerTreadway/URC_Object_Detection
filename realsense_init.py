@@ -1,9 +1,9 @@
 import numpy as np
 import cv2
+import pyrealsense2 as rs
 
 # try starting the camera with different settings until one works
 def try_start_camera():
-    import pyrealsense2 as rs
     # list of candidate camera settings to try
     # RealSense needs both color and depth enabled together for the profile to include both streams
     candidates = [
@@ -61,7 +61,6 @@ def camera_matrix_from_intrinsics(intrinsics) -> np.ndarray:
 def create_color_depth_alignment():
     '''Create an alignment object that maps depth pixels to the color frame.'''
 
-    import pyrealsense2 as rs
     return rs.align(rs.stream.color)
 
 def wait_for_color_and_depth_frames(pipeline, alignment=None, timeout_ms=None):
@@ -86,6 +85,7 @@ def get_depth_distance(depth_frame, x: int, y: int) -> float:
 
 def orange_hammer_mask(frame: np.ndarray) -> np.ndarray:
     '''Initial HSV heuristic for saturated orange plastic in a BGR frame.'''
+    
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     return cv2.inRange(hsv, (0, 90, 80), (22, 255, 255)) > 0
 
@@ -95,6 +95,7 @@ def get_bounding_box_distance(
     mask: np.ndarray | None = None,
 ) -> float:
     '''Median axial depth in meters. Color boxes and masks require color-aligned Z16.'''
+
     depth = np.asanyarray(depth_frame.get_data())
     height, width = depth.shape
     left, top, right, bottom = bounding_box

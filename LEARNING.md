@@ -1,0 +1,50 @@
+# From a camera frame to a rover observation
+
+[Design decisions](DESIGN.md) · [Change history](CHANGELOG.md)
+
+Start with one saved image. YOLO locates the hammer in pixels. ArUco can estimate a marker's position in meters because its physical size is known. A hammer box needs another source of scale, such as registered depth.
+
+## Try one frame
+
+Run from the repository root in the project Python environment. This example uses the saved weights and requires no camera.
+
+```python
+import cv2
+
+from object_detection_camera import ObjectDetector
+
+frame = cv2.imread('image_processing/frames/s00/rgb/000150.png')
+detector = ObjectDetector('runs/detect/orange_hammer/weights/best.pt', device='cpu')
+
+for obj in detector.detect(frame):
+    left, top, right, bottom = obj.bounding_box
+    crop = frame[top:bottom, left:right]
+    print(obj.label, round(obj.confidence, 3), crop.shape)
+```
+
+Boxes use horizontal then vertical coordinates. NumPy indexes rows before columns. The crop should have shape `(bottom - top, right - left, 3)`. This is an inference check only. The saved model saw frames from both recordings during training.
+
+## Recover a 3D point
+
+Pick a foreground pixel `(u, v)` with valid, color-aligned depth. For a recorded aligned PNG, multiply `depth[v, u]` by `depth_scale_m_per_unit` from the matching `intrinsics.json` to obtain forward depth Z in meters. Zero means missing data.
+
+For an undistorted image, use the matching **color** intrinsics.
+
+```python
+X = (u - cx) * Z / fx
+Y = (v - cy) * Z / fy
+distance = (X**2 + Y**2 + Z**2)**0.5
+```
+
+Camera axes point right, down, and forward. At the principal point, X and Y vanish and distance equals Z. Away from it, distance exceeds Z.
+
+A hammer occupies only part of its box. Compare the median depth over all valid box pixels with the median over orange pixels. Check how many measurements survive masking before trusting either estimate. A box median alone cannot identify a grasp point.
+
+## Follow the code
+
+| Question | Where to read |
+| --- | --- |
+| How do RGB and depth pixels correspond? | [DB3 extraction](extract_db3_frames.py) and [live alignment](realsense_init.py) |
+| How can four corners give a position? | [ArUco pose estimation](aruco_camera.py) fits a known square to its observed corners with `solvePnP`. |
+| How were the labels proposed? | [OWLv2 prelabeling](zero_shot_prelabel.py) compares target and distractor prompts, suppresses duplicate boxes, and exports proposals for review. |
+| How does the model learn from reviewed labels? | [Training](object_detection_train.py) pairs images with normalized boxes, holds out recordings, and fine-tunes YOLO. |

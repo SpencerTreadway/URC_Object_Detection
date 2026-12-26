@@ -1,6 +1,8 @@
 # Camera capture, image processing, and calibration
 numpy>=1.24
 opencv-python>=4.8.0
+pyrealsense2-macosx==2.56.5 ; sys_platform == "darwin"
+pyrealsense2 ; sys_platform != "darwin"
 
 # YOLO training and live inference
 ultralytics>=8.3.0
