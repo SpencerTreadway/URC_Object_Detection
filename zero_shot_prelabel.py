@@ -208,6 +208,23 @@ def load_manifest(path: Path) -> dict[str, dict[str, str]]:
     with path.open(newline="") as file:
         return {row["rgb_file"]: row for row in csv.DictReader(file)}
 
+def staged_manifest(dataset: Path) -> dict[str, dict[str, str]]:
+    """Join prefixed dataset images to each recording's extraction timestamps."""
+    plan = dataset / 'recordings.csv'
+    if not plan.is_file():
+        return {}
+
+    frames = Path(__file__).resolve().parent / 'image_processing/frames' / dataset.name
+    with plan.open(newline='') as file:
+        recordings = {row['recording'] for row in csv.DictReader(file)}
+
+    manifest = {}
+    for recording in recordings:
+        for rgb, row in load_manifest(frames / recording / 'manifest.csv').items():
+            source = Path(rgb).name
+            manifest[f'rgb/{recording}__{source}'] = dict(row, recording=recording, source_frame=source)
+    return manifest
+
 # ----------------------------------------------------------------------------------------------
 # Model + main
 # ----------------------------------------------------------------------------------------------
@@ -288,6 +305,8 @@ def main() -> int:
         else img_dir.parent / "manifest.csv"
     )
     manifest = load_manifest(manifest_path)
+    if args.manifest is None and not manifest:
+        manifest = staged_manifest(img_dir.parent)
 
     # Defer model imports so post-processing helpers can run without the inference stack.
     import torch
@@ -355,6 +374,8 @@ def main() -> int:
                 len(dets),
                 f"{top:.3f}",
                 "REVIEW" if review else "ok",
+                provenance.get('recording', img_dir.parent.name if img_dir.name == 'rgb' else ''),
+                provenance.get('source_frame', path.name),
             ]
         )
         print(f"[{n}/{len(paths)}] {path.name}: {len(dets)} box(es), top score {top:.2f}")
@@ -373,6 +394,8 @@ def main() -> int:
                 "n_boxes",
                 "top_score",
                 "flag",
+                'recording',
+                'source_frame',
             ]
         )
         w.writerows(rows)

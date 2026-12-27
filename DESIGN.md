@@ -19,7 +19,7 @@ Adjacent frames share appearance and background. [Training](object_detection_tra
 
 CSV keeps the recording plan editable without adding a configuration parser. The plan describes source files. Future task YAML files can describe runtime settings independently.
 
-For the legacy hammer dataset with the default 20% target, the closest whole-recording holdout is `table_01` (356 validation images, 41%). Training uses `table_02` (513 images). Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
+The hammer manifest fixes `table_01` as validation (356 images) and `table_02` as training (513 images). All 201 background-only images are in training. The validation split cannot measure false alarms on background-only scenes. Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
 
 ## Keep raw and registered depth separate
 

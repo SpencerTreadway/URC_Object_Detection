@@ -4,6 +4,9 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-26
 
+- Replaced hammer `notes.json` with a Label Studio review export reconstructed from 684 YOLO boxes across 869 frames. Recorded the existing split explicitly.
+- Standardized proposal summaries and review previews for both objects. Verified that the combined hammer prelabels preserve predictions and source metadata for all 869 frames.
+
 - Completed 50 epochs each for the [hammer](runs/detect/orange_hammer/args.yaml) and [controller](runs/detect/white_controller/args.yaml) models with whole recordings held out. Generated `yolo_by_recording/` directories are now ignored by Git.
 - Fixed duplicated `runs/detect` paths in training, moved the completed controller run to `runs/detect/white_controller`, and added opt-in `--exist-ok` for reusing run directories.
 - Reviewed 567 white controller frames and exported 377 single-box labels and 190 background labels. Preserved the original OWLv2 proposals and flagged 26 uncertain views for a second look.

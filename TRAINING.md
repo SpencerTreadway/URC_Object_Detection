@@ -33,6 +33,14 @@ python scripts/import_annotations.py datasets/NAME datasets/NAME/reviewed.json -
 
 Match the Label Studio class name exactly. The importer preserves existing labels and reports positive and empty frame counts per split.
 
+### Optional review previews
+
+```bash
+python scripts/review_prelabels.py datasets/NAME image_processing/prelabels/NAME
+```
+
+Compare `corrected_preview/` with `preview/`. The script writes `review_summary.csv` and preserves existing review outputs.
+
 ## 4. Train YOLO
 
 ```bash
