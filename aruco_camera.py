@@ -7,8 +7,12 @@ import cv2
 import numpy as np
 import sys
 import warnings
+
 from camera_init import CALIBRATION_DIR, approximate_camera_matrix, load_calibration, open_camera, scale_camera_matrix
 
+# --- Marker profiles and detection ---
+
+# Pose scale uses the black-bordered square, excluding the surrounding face.
 MARKER_SIZES_M = {'test': 0.02, 'keyboard': 0.02, 'key': 0.01, 'route': 0.15}
 DEFAULT_CALIBRATION = str(CALIBRATION_DIR / 'color_camera_calibration.npz')
 
@@ -54,7 +58,7 @@ def detect_markers(frame, detector):
         dictionary, parameters = detector
         # use cv2.aruco.detectMarkers to detect markers in the frame
         return cv2.aruco.detectMarkers(frame, dictionary, parameters=parameters)
-    # if the detector is an ArUcoDetector object, use its detectMarkers methodod
+    # if the detector is an ArUcoDetector object, use its detectMarkers method
     return detector.detectMarkers(frame)
 
 def draw_marker_corners(frame: np.ndarray, corners) -> None:
@@ -73,12 +77,14 @@ def draw_marker_corners(frame: np.ndarray, corners) -> None:
                 lineType=cv2.LINE_AA,
             )
 
+# --- Pose in camera coordinates ---
+
 def estimate_marker_poses(corners, marker_size_m: float, camera_matrix: np.ndarray, dist_coeffs: np.ndarray):
     '''Estimate each marker's rotation and translation from the camera.'''
 
     # calculate half the size of the marker in meters
     half_size = marker_size_m / 2
-    # define the 3D coordinates of the marker corners in the marker's local coordinate system
+    # IPPE_SQUARE requires this corner order with the origin at the marker center.
     object_points = np.array(
         [
             [-half_size, half_size, 0], # top-left corner
@@ -125,6 +131,8 @@ def describe_pose(translation) -> tuple[float, float, float, float, float, float
     # return the x, y, z coordinates, distance, horizontal bearing, and vertical bearing as floats
     return float(x), float(y), float(z), distance, horizontal_bearing, vertical_bearing
 
+# --- Preview and diagnostics ---
+
 def clear_console() -> None:
     '''Clear the terminal without failing when output is redirected.'''
     if not sys.stdout.isatty():
@@ -155,6 +163,7 @@ def show_preview(window_name: str, frame: np.ndarray, detections: list[Detection
     cv2.imshow(window_name, frame)
     return (cv2.waitKey(1) & 0xFF) in (ord("q"), 27)
 
+# --- Frame inference ---
 
 class MarkerDetector:
     '''Estimate marker poses from externally supplied BGR frames.'''
@@ -175,18 +184,25 @@ class MarkerDetector:
         corners, ids, _ = detect_markers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.detector)
         if ids is None:
             return []
+
+        # OpenCV expects (width, height). NumPy stores (height, width, channels).
         if self.matrix is None:
             matrix = approximate_camera_matrix(frame)
         else:
             matrix = scale_camera_matrix(self.matrix, self.size, frame.shape[1::-1])
+
         size = self.config.marker_size_m
         rvecs, tvecs = estimate_marker_poses(corners, size, matrix, self.dist)
+
         if draw:
             cv2.aruco.drawDetectedMarkers(frame, corners, ids)
             draw_marker_corners(frame, corners)
             for rvec, tvec in zip(rvecs, tvecs):
                 cv2.drawFrameAxes(frame, matrix, self.dist, rvec, tvec, size / 2)
+
         return [(int(marker), *describe_pose(tvec)) for marker, tvec in zip(ids.flatten(), tvecs)]
+
+# --- Live capture and command line ---
 
 def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], None] | None = None, preview: bool = False,) -> None:
     '''Capture frames and optionally deliver detections, including empty frames.'''
@@ -264,6 +280,5 @@ def main() -> None:
     # run the main detection loop with the specified configuration
     run(config, preview=not args.headless)
 
-# if the script is being run directly (not imported as a module), call the main function to start the program
 if __name__ == "__main__":
     main()

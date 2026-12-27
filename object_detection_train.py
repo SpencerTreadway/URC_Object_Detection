@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare a YOLO dataset and train an object detector.
 
-The source dataset is expected to contain ``images/``, ``labels/``, ``recordings.csv`` (image,recording), and
+The source dataset is expected to contain ``images/``, ``labels/``, ``recordings.csv`` (image,recording with optional split), and
 ``classes.txt``. Labels use the standard YOLO format:
 ``class_id x_center y_center width height``.
 
@@ -20,10 +20,10 @@ from pathlib import Path
 
 from ultralytics import YOLO
 
-# constant file extensions for images that we will accept
+# --- Source images and labels ---
+
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
-# 
 def read_classes(path: Path) -> list[str]:
     """Read one class name per line, ignoring blank lines."""
 
@@ -67,7 +67,8 @@ def link_or_copy(source: Path, destination: Path) -> None:
     except OSError:
         shutil.copy2(source, destination)
 
-# prepare the dataset for training.
+# --- Recording-level holdout and YOLO layout ---
+
 def prepare_dataset(
     source_dir: Path,
     output_dir: Path,
@@ -77,17 +78,26 @@ def prepare_dataset(
 ) -> Path:
     """Create the train/val directory layout expected by Ultralytics."""
 
-    # validate the validation fraction
     if not 0 < validation_fraction < 1:
         raise ValueError("--validation-fraction must be between 0 and 1")
+
     classes = read_classes(source_dir / 'classes.txt')
     with (source_dir / 'recordings.csv').open(newline='') as file:
         recordings = {}
-        for row in csv.DictReader(file):
+        reader = csv.DictReader(file)
+        assignments = {}
+        for row in reader:
             name = row['image']
             if name in recordings or not row['recording'].strip():
                 raise ValueError(f'Invalid or duplicate recording assignment for {name}')
-            recordings[name] = row['recording'].strip()
+            recording = row['recording'].strip()
+            recordings[name] = recording
+
+            # The first row fixes the split for every frame from this recording.
+            if 'split' in row:
+                split = row['split']
+                if split not in ('train', 'val') or assignments.setdefault(recording, split) != split:
+                    raise ValueError(f'Invalid or conflicting split for {recording}')
 
     pairs = image_label_pairs(source_dir)
     groups = {}
@@ -95,26 +105,38 @@ def prepare_dataset(
         if image.name not in recordings:
             raise ValueError(f'Missing recording for {image.name}')
         groups.setdefault(recordings[image.name], []).append((image, label))
+
     if len(groups) < 2:
         raise ValueError('Validation requires at least two recordings')
 
-    # Choose whole recordings closest to the target, using the seed for ties.
-    remaining = list(groups)
-    random.Random(seed).shuffle(remaining)
-    validation_pairs = []
-    target = len(pairs) * validation_fraction
-    while len(remaining) > 1:
-        gap = target - len(validation_pairs)
-        group = min(remaining, key=lambda name: abs(gap - len(groups[name])))
-        if validation_pairs and abs(gap - len(groups[group])) >= gap:
-            break
-        validation_pairs.extend(groups[group])
-        remaining.remove(group)
+    # Older manifests have no split column. Keep adjacent frames together in both modes.
+    if assignments:
+        remaining = [name for name in groups if assignments[name] == 'train']
+        validation_pairs = [pair for name in groups if assignments[name] == 'val' for pair in groups[name]]
+        if not remaining or not validation_pairs:
+            raise ValueError('Explicit splits require both training and validation images')
+    else:
+        # Choose whole recordings closest to the target, using the seed for ties.
+        remaining = list(groups)
+        random.Random(seed).shuffle(remaining)
+        validation_pairs = []
+        target = len(pairs) * validation_fraction
+
+        while len(remaining) > 1:
+            gap = target - len(validation_pairs)
+            group = min(remaining, key=lambda name: abs(gap - len(groups[name])))
+            if validation_pairs and abs(gap - len(groups[group])) >= gap:
+                break
+            validation_pairs.extend(groups[group])
+            remaining.remove(group)
+
     training_pairs = [pair for name in remaining for pair in groups[name]]
     print(f'Train: {remaining} ({len(training_pairs)}), validation: {sorted(groups.keys() - set(remaining))} ({len(validation_pairs)})')
 
     splits = (('train', training_pairs), ('val', validation_pairs))
     yaml_path = output_dir / 'data.yaml'
+
+    # A cached split may predate the current recording plan. Verify membership before reuse.
     if output_dir.exists():
         if rebuild:
             shutil.rmtree(output_dir)
@@ -146,7 +168,8 @@ def prepare_dataset(
     )
     return yaml_path
 
-# parse command-line arguments
+# --- Training command ---
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -164,11 +187,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument('--device', help='Ultralytics device, e.g. mps or cpu')
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--model", default="yolo11n.pt", help="Pretrained YOLO model")
     parser.add_argument("--project", default="runs/detect")
     parser.add_argument("--name", default="orange_hammer")
-    parser.add_argument("--validation-fraction", type=float, default=0.2)
+    parser.add_argument('--exist-ok', action='store_true', help='Reuse the named run directory and overwrite matching outputs')
+    parser.add_argument("--validation-fraction", type=float, default=0.2, help='Target fraction when recordings.csv has no split column')
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--rebuild",
@@ -177,13 +202,10 @@ def parse_args() -> argparse.Namespace:
     )
     return parser.parse_args()
 
-# main function to prepare the dataset and train the YOLO model
 def main() -> None:
-    # parse command-line arguments
     args = parse_args()
-    # prepare the dataset and get the path to the data.yaml file
+
     prepared_dir = args.prepared_dataset or args.dataset / "yolo_by_recording"
-    # prepare the dataset and get the path to the data.yaml file
     data_yaml = prepare_dataset(
         args.dataset,
         prepared_dir,
@@ -191,7 +213,9 @@ def main() -> None:
         args.seed,
         args.rebuild,
     )
-    # train the YOLO model using the prepared dataset
+
+    # Ultralytics prefixes relative project paths with its own runs/<task> directory.
+    project = Path(args.project).expanduser().resolve()
     model = YOLO(args.model)
     model.train(
         data=str(data_yaml),
@@ -199,11 +223,12 @@ def main() -> None:
         imgsz=args.imgsz,
         batch=args.batch,
         workers=args.workers,
-        project=args.project,
+        device=args.device,
+        project=str(project),
         name=args.name,
+        exist_ok=args.exist_ok,
         seed=args.seed,
     )
 
-# run the main function if this script is executed directly
 if __name__ == "__main__":
     main()

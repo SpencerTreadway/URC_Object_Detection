@@ -34,6 +34,8 @@ DEPTH_INFO_TOPIC = "/device_0/sensor_0/Depth_0/image/camera_info"
 DEPTH_INFO_TOPIC_FALLBACK = "/device_0/sensor_0/Depth_0/camera_info"
 DEPTH_UNITS_TOPIC = "/device_0/sensor_0/option/Depth_Units/value"
 
+# --- ROS message decoding ---
+
 class CdrReader:
     """Read the little-endian ROS 2 CDR fields used by these messages."""
 
@@ -147,7 +149,8 @@ def decode_image(data: bytes, topic: str) -> np.ndarray:
         raise ValueError(f"OpenCV could not decode an image from {topic}")
     return image
 
-# read the topic IDs from the SQLite database and return a dictionary mapping topic names to their corresponding IDs.
+# --- Recording queries and timestamp matching ---
+
 def read_topic_ids(database: sqlite3.Connection) -> dict[str, int]:
     # execute a SQL query to select the id and name columns from the topics table in the database and fetch all rows.
     rows = database.execute("SELECT id, name FROM topics").fetchall()
@@ -212,7 +215,8 @@ def nearest_message(
         candidates.append(messages[position - 1])
     return min(candidates, key=lambda message: abs(message.timestamp_ns - timestamp_ns))
 
-# parse the camera info message from the CDR-encoded data and return a dictionary containing the camera parameters.
+# --- Camera metadata ---
+
 def parse_camera_info(data: bytes) -> dict[str, object]:
     # create a CdrReader instance to read the CDR-encoded data
     reader = CdrReader(data)
@@ -283,13 +287,17 @@ def read_first_string(
     reader = CdrReader(row[0])
     return reader.string()
 
+# --- Depth registration ---
+
 def depth_to_color_transform(database, topics) -> np.ndarray:
     '''Read librealsense reference-to-stream extrinsics in meters.'''
+
     def transform(stream):
         topic = f'/device_0/{stream}/tf/ref_0'
         data = read_first_string(database, topics, topic)
         if not data:
             raise ValueError(f'Missing extrinsics on {topic}')
+
         fields = dict(field.split('=') for field in data.split(';'))
         matrix = np.eye(4)
         # rs2_extrinsics stores the rotation in column-major order.
@@ -297,6 +305,7 @@ def depth_to_color_transform(database, topics) -> np.ndarray:
         matrix[:3, 3] = np.array(fields['translation'].split(','), float)
         return matrix
 
+    # Map depth points back to the shared reference frame, then into the color camera.
     return transform('sensor_1/Color_0') @ np.linalg.inv(transform('sensor_0/Depth_0'))
 
 def register_depth(depth, depth_info, color_info, scale, transform) -> np.ndarray:
@@ -312,21 +321,27 @@ def register_depth(depth, depth_info, color_info, scale, transform) -> np.ndarra
     kc = np.array(color_info['camera_matrix']).reshape(3, 3)
     y, x = np.nonzero(depth)
     z = depth[y, x] * scale
+
     # Kc (R Kd^-1 [u,v,1]^T Z + t) gives homogeneous color pixels.
     projection = kc @ transform[:3, :3] @ np.linalg.inv(kd)
     offset = kc @ transform[:3, 3]
     u, v, w = [(row[0] * x + row[1] * y + row[2]) * z + t for row, t in zip(projection, offset)]
+
+    # Keep positive color-camera depths representable in the original 16-bit units.
     height, width = color_info['height'], color_info['width']
     valid = (w > 0) & (w <= 65535 * scale)
     col = np.rint(u[valid] / w[valid]).astype(int)
     line = np.rint(v[valid] / w[valid]).astype(int)
     inside = (col >= 0) & (col < width) & (line >= 0) & (line < height)
+
+    # Several samples can land on one pixel. Keep the nearest surface and leave holes at zero.
     aligned = np.full((height, width), np.inf)
     np.minimum.at(aligned, (line[inside], col[inside]), w[valid][inside])
     aligned[~np.isfinite(aligned)] = 0
     return np.rint(aligned / scale).astype(np.uint16)
 
-# write the camera intrinsics and depth metadata to a JSON file.
+# --- Extraction outputs and command line ---
+
 def write_intrinsics(
     path: Path,
     color_info: dict[str, object],
@@ -514,6 +529,5 @@ def main() -> int:
     )
     return 0
 
-# if the script is run as the main module, call the main function and exit with its return code
 if __name__ == "__main__":
     raise SystemExit(main())

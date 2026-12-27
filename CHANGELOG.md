@@ -4,6 +4,13 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-26
 
+- Completed 50 epochs each for the [hammer](runs/detect/orange_hammer/args.yaml) and [controller](runs/detect/white_controller/args.yaml) models with whole recordings held out. Generated `yolo_by_recording/` directories are now ignored by Git.
+- Fixed duplicated `runs/detect` paths in training, moved the completed controller run to `runs/detect/white_controller`, and added opt-in `--exist-ok` for reusing run directories.
+- Reviewed 567 white controller frames and exported 377 single-box labels and 190 background labels. Preserved the original OWLv2 proposals and flagged 26 uncertain views for a second look.
+- Consolidated hammer frames and prelabels under `orange_hammer`. The recording plan now accepts an optional `recording_id` so derived data can retain stable IDs independently of raw filenames.
+- Added white controller and orange hammer recording plans. Batch extraction accepts paths under recording subfolders and rejects duplicate output names.
+- Extracted batch preparation and reviewed Label Studio import from the training guide into `scripts/`. Added a recording plan example and regression tests.
+- Added explicit train/val assignments and `--device` to the trainer. Legacy manifests retain automatic recording-level holdout.
 - Added platform-specific RealSense bindings to `requirements.txt`. macOS uses the community `pyrealsense2-macosx` build. Both packages expose `pyrealsense2`.
 
 ## 2026-12-25 · `bb3099c`
@@ -14,7 +21,7 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 - Added reusable `ObjectDetector.detect()` and `MarkerDetector.detect()` interfaces and a YOLO callback.
 - Added ArUco size profiles, resolved calibration paths relative to the repository, and added resolution metadata to new calibrations. Loading checks the configured size and warns when metadata is absent.
 
-The existing [hammer training run](runs/detect/orange_hammer/args.yaml) still uses the earlier mixed-recording split.
+The original hammer weights used a mixed-recording split. The December 26 run replaced them.
 
 ## 2026-12-03 · `6196eb5`
 

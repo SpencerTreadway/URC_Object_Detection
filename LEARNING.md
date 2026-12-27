@@ -1,6 +1,6 @@
 # From a camera frame to a rover observation
 
-[Design decisions](DESIGN.md) · [Change history](CHANGELOG.md)
+[Train a new object detector](TRAINING.md) · [Design decisions](DESIGN.md) · [Change history](CHANGELOG.md)
 
 Start with one saved image. YOLO locates the hammer in pixels. ArUco can estimate a marker's position in meters because its physical size is known. A hammer box needs another source of scale, such as registered depth.
 
@@ -13,7 +13,7 @@ import cv2
 
 from object_detection_camera import ObjectDetector
 
-frame = cv2.imread('image_processing/frames/s00/rgb/000150.png')
+frame = cv2.imread('image_processing/frames/orange_hammer/table_01/rgb/000150.png')
 detector = ObjectDetector('runs/detect/orange_hammer/weights/best.pt', device='cpu')
 
 for obj in detector.detect(frame):
@@ -22,7 +22,7 @@ for obj in detector.detect(frame):
     print(obj.label, round(obj.confidence, 3), crop.shape)
 ```
 
-Boxes use horizontal then vertical coordinates. NumPy indexes rows before columns. The crop should have shape `(bottom - top, right - left, 3)`. This is an inference check only. The saved model saw frames from both recordings during training.
+Boxes use horizontal then vertical coordinates. NumPy indexes rows before columns. The crop should have shape `(bottom - top, right - left, 3)`. This is an inference check only. The current hammer run trained on `table_02` and used `table_01` for validation. The example comes from that validation recording.
 
 ## Recover a 3D point
 
@@ -48,3 +48,9 @@ A hammer occupies only part of its box. Compare the median depth over all valid 
 | How can four corners give a position? | [ArUco pose estimation](aruco_camera.py) fits a known square to its observed corners with `solvePnP`. |
 | How were the labels proposed? | [OWLv2 prelabeling](zero_shot_prelabel.py) compares target and distractor prompts, suppresses duplicate boxes, and exports proposals for review. |
 | How does the model learn from reviewed labels? | [Training](object_detection_train.py) pairs images with normalized boxes, holds out recordings, and fine-tunes YOLO. |
+
+## Why training has two preparation scripts
+
+[Batch preparation](scripts/prepare_recordings.py) runs [the extractor](extract_db3_frames.py) for each DB3 file. Two recordings can both produce `000000.png`. Prefixing each RGB copy with the recording name keeps both images identifiable during review.
+
+[Annotation import](scripts/import_annotations.py) converts reviewed rectangles. A box starting at (10%, 20%) with width 40% and height 20% has center (30%, 30%). Its YOLO row is `0 0.3 0.3 0.4 0.2`. A submitted empty review means background. An unreviewed image is still unknown.

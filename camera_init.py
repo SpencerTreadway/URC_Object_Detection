@@ -20,16 +20,19 @@ def open_camera(source: int | str) -> cv2.VideoCapture:
         raise RuntimeError(
             f"Could not open camera source: {source}. Try another camera index." # D415 color stream may be distinct from its depth/IR streams.
         )
-    
-    # Match the 640x480 resolution used to generate color_camera_calibration.npz.
+
+    # Request the resolution assumed by the legacy color calibration.
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     # return the VideoCapture object
     return camera
 
+# --- Calibration and image geometry ---
+
 def load_calibration(path: str, expected_size: tuple[int, int] | None = None) -> tuple[np.ndarray, np.ndarray]:
     '''Load camera_matrix and distortion coefficients from an NPZ file.'''
 
+    # Legacy archives omit the stream size, so the configured resolution is an assumption.
     with np.load(path) as calibration:
         if expected_size is not None:
             if 'size' not in calibration:
@@ -48,7 +51,7 @@ def scale_camera_matrix(
     # unpack the calibration and frame sizes into width and height
     calibration_width, calibration_height = calibration_size
     frame_width, frame_height = frame_size
-    # calculate the scaling factors for the x and y dimensions based on the frame and calibration sizes
+    # Scaling assumes a resize with the same field of view. A crop also shifts the principal point.
     scale_x = frame_width / calibration_width
     scale_y = frame_height / calibration_height
     # create a copy of the camera matrix to avoid modifying the original one

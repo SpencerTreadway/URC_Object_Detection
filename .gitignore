@@ -5,3 +5,6 @@ __pycache__/
 # macOS system files
 .DS_Store
 **/.DS_Store
+
+# Regenerated split images, labels, caches and machine-specific data.yaml
+/datasets/*/yolo_by_recording/

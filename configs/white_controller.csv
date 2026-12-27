@@ -1,0 +1,8 @@
+recording,split,kind
+white-controller/p01.db3,train,positive
+white-controller/p02.db3,train,positive
+white-controller/p03.db3,train,positive
+white-controller/n01.db3,train,negative
+white-controller/n02.db3,train,negative
+white-controller/p04.db3,val,positive
+white-controller/n03.db3,val,negative

@@ -15,9 +15,11 @@ ArUco computes rotation internally for drawing axes. The public tuple omits rota
 
 ## Split by recording
 
-Adjacent frames share appearance and background. [Training](object_detection_train.py) groups renamed images using [recordings.csv](datasets/orange_hammer_dataset_01/recordings.csv). Add an `image,recording` row for each new image and keep the recording ID stable across exports.
+Adjacent frames share appearance and background. [Training](object_detection_train.py) groups renamed images using [recordings.csv](datasets/orange_hammer_dataset_01/recordings.csv). For new datasets, [the recording plan](configs/white_controller.csv) assigns each DB3 file to train or val before extraction. The batch script expands this into per-image rows. The trainer rejects conflicting assignments and owns the prepared YOLO layout. Older two-column manifests use automatic holdout.
 
-With the default 20% target, the closest whole-recording holdout is `s00` (356 validation images, 41%). Training uses `s01` (513 images). Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
+CSV keeps the recording plan editable without adding a configuration parser. The plan describes source files. Future task YAML files can describe runtime settings independently.
+
+For the legacy hammer dataset with the default 20% target, the closest whole-recording holdout is `table_01` (356 validation images, 41%). Training uses `table_02` (513 images). Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
 
 ## Keep raw and registered depth separate
 

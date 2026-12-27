@@ -40,7 +40,6 @@ DEFAULT_DISTRACTORS = [
     "a photo of a wooden table",
 ]
 
-
 # ----------------------------------------------------------------------------------------------
 # Pure-numpy post-processing (no model needed, so it can be unit-tested)
 # ----------------------------------------------------------------------------------------------
@@ -133,7 +132,8 @@ def select_detections(
     kept = nms(xyxy, s, nms_iou)[:max_det]
     return [(*map(float, xyxy[i]), float(s[i])) for i in kept]
 
-# Convert a detection to a YOLO-formatted line.
+# --- Annotation formats and review previews ---
+
 def to_yolo_line(
     det: tuple[float, float, float, float, float],
     size: tuple[int, int],
@@ -226,7 +226,7 @@ def pick_device(requested: str) -> str:
 def main() -> int:
     # Parse command-line arguments and validate them.
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("images", type=Path, help="RGB image folder, e.g. frames/s00/rgb")
+    ap.add_argument("images", type=Path, help="RGB image folder, e.g. frames/orange_hammer/table_01/rgb")
     ap.add_argument("out_dir", type=Path, help="pre-label output folder")
     ap.add_argument("--prompt", action="append",
                     help="text describing the target object; repeat for synonyms "
@@ -281,6 +281,7 @@ def main() -> int:
     out = args.out_dir.expanduser()
     for sub in ("yolo", "preview"):
         (out / sub).mkdir(parents=True, exist_ok=True)
+
     manifest_path = (
         args.manifest.expanduser()
         if args.manifest is not None
@@ -288,7 +289,7 @@ def main() -> int:
     )
     manifest = load_manifest(manifest_path)
 
-    # Import necessary libraries for model inference and image processing.
+    # Defer model imports so post-processing helpers can run without the inference stack.
     import torch
     from PIL import Image
     from transformers import Owlv2ForObjectDetection, Owlv2Processor
@@ -296,22 +297,17 @@ def main() -> int:
     # Pick the device for model inference (CPU, CUDA, or MPS).
     device = pick_device(args.device)
     print(f"Loading {args.model} on {device} (first run downloads the weights)...")
-    # Load the processor and model for object detection.
+
     processor = Owlv2Processor.from_pretrained(args.model)
-    # Move the model to the selected device and set it to evaluation mode.
     model = Owlv2ForObjectDetection.from_pretrained(args.model).to(device).eval()
-    # Print the queries for reference.
     print(f"Queries: positives={positives}  distractors={distractors}")
 
-    # Initialize lists to store Label Studio tasks and summary rows.
     tasks, rows = [], []
-    # Prepare the prefix for local file URLs in Label Studio tasks.
     prefix = args.ls_prefix.strip("/")
-    # Iterate over each image path and perform object detection.
+
     for n, path in enumerate(paths, 1):
         with Image.open(path) as source_image:
             image = source_image.convert("RGB")
-        # Get the size of the image (width, height).
         size = image.size  # (W, H)
 
         # Prepare the inputs for the model and perform inference.
@@ -385,7 +381,6 @@ def main() -> int:
     n_review = sum(r[6] == "REVIEW" for r in rows)
     print(f"\nDone. {len(rows)} images, {n_review} flagged for closer review. Outputs in {out}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

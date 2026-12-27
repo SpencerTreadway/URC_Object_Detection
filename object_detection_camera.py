@@ -19,8 +19,11 @@ def parse_source(value: str) -> int | str:
     except ValueError:
         return value
 
+# --- Single-frame detection ---
+
 @dataclass(frozen=True)
 class Detection:
+    # Coordinates refer to the original frame and exclude the right and bottom edges.
     class_id: int
     label: str
     confidence: float
@@ -28,6 +31,7 @@ class Detection:
 
 class ObjectDetector:
     def __init__(self, model_path: str, confidence=0.5, image_size=640, device=None):
+        # Load weights once for the lifetime of the camera stream.
         self.model = YOLO(model_path)
         self.options = dict(conf=confidence, imgsz=image_size, device=device, verbose=False)
 
@@ -35,15 +39,20 @@ class ObjectDetector:
         '''Return half-open pixel boxes on a BGR frame. Only draw=True modifies the input.'''
         result = self.model.predict(source=frame, **self.options)[0]
         boxes = result.boxes.cpu().numpy()
+
+        # Round outward so slicing retains every pixel intersecting the predicted box.
         detections = []
         for coords, cls, score in zip(boxes.xyxy, boxes.cls, boxes.conf):
             left, top = np.floor(coords[:2]).astype(int)
             right, bottom = np.ceil(coords[2:]).astype(int)
             box = (int(left), int(top), int(right), int(bottom))
             detections.append(Detection(int(cls), result.names[int(cls)], float(score), box))
+
         if draw:
             frame[:] = result.plot()
         return detections
+
+# --- Live capture ---
 
 def run(
     model_path: str,
@@ -57,12 +66,10 @@ def run(
 ) -> None:
     """Capture frames and draw detections until q or Escape is pressed."""
 
-    # load the YOLO model and open the camera stream
     detector = ObjectDetector(model_path, confidence, image_size, device)
     camera = open_camera(source)
     try:
         while True:
-            # read a frame from the camera and raise an error if it fails
             success, frame = camera.read()
             if not success:
                 raise RuntimeError("Could not read a frame from the camera")
@@ -70,6 +77,8 @@ def run(
             detections = detector.detect(frame, draw=preview)
             if on_detections is not None:
                 on_detections(detections)
+
+            # Headless consumers still receive callbacks on frames with no detections.
             if not preview:
                 continue
             cv2.imshow('Object detection', frame)
@@ -84,7 +93,8 @@ def run(
         if preview:
             cv2.destroyAllWindows()
 
-# main function to parse command-line arguments and run the object detector
+# --- Command line ---
+
 def main() -> None:
     # parse command-line arguments
     parser = argparse.ArgumentParser(description=__doc__)
@@ -115,6 +125,5 @@ def main() -> None:
         args.device,
     )
 
-# run the main function if this script is executed directly
 if __name__ == "__main__":
     main()
