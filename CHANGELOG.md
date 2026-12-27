@@ -2,6 +2,10 @@
 
 Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learning](LEARNING.md) for a walkthrough.
 
+## 2026-12-27
+
+- Added offline RGB-D replay with original timing, fast and manual modes, a side-by-side preview and tests for raw depth, scale conversion, pacing and unreadable images.
+
 ## 2026-12-26
 
 - Split core, RealSense, YOLO and OWLv2 dependencies. Recorded the macOS arm64 Python package snapshot and documented installation and calibration in the README.

@@ -32,6 +32,22 @@ python -m pip install -r requirements/training.txt -r requirements/hardware.txt 
 
 Verify any installation with `python -m pip check` and `python -m unittest discover -s tests -v`. The core suite skips YOLO when absent. Hardware tests use simulated frames. The [saved-image example](LEARNING.md) exercises actual YOLO weights.
 
+## Offline replay
+
+Run from the repository root with the core dependencies and extracted frames.
+
+```bash
+python scripts/replay.py --session s00 --preview
+python scripts/replay.py --session s01 --mode fast
+python scripts/replay.py --session s00 --mode manual --preview
+```
+
+The aliases `s00` and `s01` select `orange_hammer/table_01` and `orange_hammer/table_02`. Other session paths are relative to `image_processing/frames/`.
+
+Playback defaults to recorded color timing. Fast mode skips delays. In manual preview, press any key to advance or Q/Esc to stop. Without a preview, manual mode uses Enter or q in the terminal. The preview shows color time in seconds and signed color minus depth time in milliseconds. Depth colors saturate at 5 m. Black indicates missing depth.
+
+Use `perception.replay.replay(session_path)` to iterate over frames without a window or RealSense SDK. The reader preserves raw uint16 depth and both nanosecond timestamps. Call `frame.depth_meters()` for a converted copy. Raw depth pixels are unaligned, so avoid indexing them with color detections.
+
 ## Camera calibration
 
 The NumPy files in `calibration/` store the camera matrix (`K`) and distortion coefficients (`dist`) for each stream. ArUco uses frame calibration first, then the saved color calibration. The bundled files lack resolution metadata. The 640×480 fallback is an assumption. Running `python get_cam_data.py` with a working RealSense **replaces both files** with the active profiles and their image sizes.
@@ -67,4 +83,4 @@ The review CSV lists one row per box and a blank rectangle for background images
 
 ## Planned organization
 
-The [shared perception types](perception/types.py) define camera inputs and detector outputs. See [frame conventions](DESIGN.md#frame-conventions) for axes, units, and calibration. Reusable camera, replay, detector, ArUco, and localization code will move into `perception/` incrementally. Keep command-line entry points in `scripts/`. Add task YAML configurations as their consumers move. Grasping, tracking, gestures, autonomy, simulation, deployment, and benchmarks are future work.
+The [shared perception types](perception/types.py) define camera inputs and detector outputs. See [frame conventions](DESIGN.md#frame-conventions) for axes, units, and calibration. Reusable camera, detector, ArUco, and localization code will move into `perception/` incrementally. Keep command-line entry points in `scripts/`. Add task YAML configurations as their consumers move. Grasping, tracking, gestures, autonomy, simulation, deployment, and benchmarks are future work.
