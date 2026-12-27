@@ -18,8 +18,6 @@ import random
 import shutil
 from pathlib import Path
 
-from ultralytics import YOLO
-
 # --- Source images and labels ---
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -204,6 +202,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+
+    # Dataset preparation and split tests can run without the model stack.
+    from ultralytics import YOLO
 
     prepared_dir = args.prepared_dataset or args.dataset / "yolo_by_recording"
     data_yaml = prepare_dataset(

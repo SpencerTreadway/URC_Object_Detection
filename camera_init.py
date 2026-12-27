@@ -1,8 +1,11 @@
 import cv2
 import numpy as np
 import sys
+import time
 import warnings
 from pathlib import Path
+
+from perception.types import Frame
 
 CALIBRATION_DIR = Path(__file__).resolve().parent / 'calibration'
 
@@ -26,6 +29,13 @@ def open_camera(source: int | str) -> cv2.VideoCapture:
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     # return the VideoCapture object
     return camera
+
+def read_frame(camera: cv2.VideoCapture) -> Frame:
+    '''Timestamp a BGR image at receipt using the host monotonic clock.'''
+    success, image = camera.read()
+    if not success or image is None:
+        raise RuntimeError('Could not read a frame from the camera')
+    return Frame(bgr=image, timestamp=time.monotonic())
 
 # --- Calibration and image geometry ---
 

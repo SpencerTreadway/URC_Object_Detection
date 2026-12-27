@@ -8,15 +8,14 @@ import numpy as np
 import sys
 import warnings
 
-from camera_init import CALIBRATION_DIR, approximate_camera_matrix, load_calibration, open_camera, scale_camera_matrix
+from camera_init import CALIBRATION_DIR, approximate_camera_matrix, load_calibration, open_camera, read_frame, scale_camera_matrix
+from perception.types import Frame, MarkerObservation
 
 # --- Marker profiles and detection ---
 
 # Pose scale uses the black-bordered square, excluding the surrounding face.
 MARKER_SIZES_M = {'test': 0.02, 'keyboard': 0.02, 'key': 0.01, 'route': 0.15}
 DEFAULT_CALIBRATION = str(CALIBRATION_DIR / 'color_camera_calibration.npz')
-
-Detection = tuple[int, float, float, float, float, float, float]
 
 @dataclass
 class DetectorConfig:
@@ -79,7 +78,7 @@ def draw_marker_corners(frame: np.ndarray, corners) -> None:
 
 # --- Pose in camera coordinates ---
 
-def estimate_marker_poses(corners, marker_size_m: float, camera_matrix: np.ndarray, dist_coeffs: np.ndarray):
+def estimate_marker_poses(corners, marker_size_m: float, camera_matrix: np.ndarray, dist_coeffs: np.ndarray | None):
     '''Estimate each marker's rotation and translation from the camera.'''
 
     # calculate half the size of the marker in meters
@@ -118,7 +117,7 @@ def estimate_marker_poses(corners, marker_size_m: float, camera_matrix: np.ndarr
     # convert the lists of rotation and translation vectors to numpy arrays and return them
     return np.asarray(rvecs), np.asarray(tvecs)
 
-def describe_pose(translation) -> tuple[float, float, float, float, float, float]:
+def describe_pose(marker_id: int, translation: np.ndarray) -> MarkerObservation:
     '''Return x, y, z, distance, horizontal, and vertical bearing in degrees.'''
     # reshape the translation vector to a 3-element array and unpack the x, y, z coordinates
     x, y, z = translation.reshape(3)
@@ -129,7 +128,15 @@ def describe_pose(translation) -> tuple[float, float, float, float, float, float
     # calculate the vertical bearing in degrees using arctangent of -y and z
     vertical_bearing = float(np.degrees(np.arctan2(-y, z)))
     # return the x, y, z coordinates, distance, horizontal bearing, and vertical bearing as floats
-    return float(x), float(y), float(z), distance, horizontal_bearing, vertical_bearing
+    return MarkerObservation(
+        marker_id=marker_id,
+        x=float(x),
+        y=float(y),
+        z=float(z),
+        distance=distance,
+        bearing=horizontal_bearing,
+        elevation=vertical_bearing,
+    )
 
 # --- Preview and diagnostics ---
 
@@ -141,7 +148,7 @@ def clear_console() -> None:
     if command:
         os.system(command)
 
-def print_detection_table(detections: list[Detection]) -> None:
+def print_detection_table(detections: list[MarkerObservation]) -> None:
     '''Print the current marker poses in a compact, stable table.'''
 
     clear_console()
@@ -151,16 +158,16 @@ def print_detection_table(detections: list[Detection]) -> None:
     if not detections:
         print("none")
         return
-    for marker_id, x, y, z, distance, bearing, elevation in sorted(detections):
+    for marker in sorted(detections, key=lambda m: m.marker_id):
         print(
-            f"{marker_id:>4}  {x:>7.3f}  {y:>7.3f}  {z:>7.3f}  "
-            f"{distance:>8.3f}  {bearing:>6.1f} deg  {elevation:>8.1f} deg"
+            f"{marker.marker_id:>4}  {marker.x:>7.3f}  {marker.y:>7.3f}  {marker.z:>7.3f}  "
+            f"{marker.distance:>8.3f}  {marker.bearing:>6.1f} deg  {marker.elevation:>8.1f} deg"
         )
 
-def show_preview(window_name: str, frame: np.ndarray, detections: list[Detection]) -> bool:
+def show_preview(window_name: str, frame: Frame, detections: list[MarkerObservation]) -> bool:
     '''Display bench diagnostics and return whether the user requested exit.'''
     print_detection_table(detections)
-    cv2.imshow(window_name, frame)
+    cv2.imshow(window_name, frame.bgr)
     return (cv2.waitKey(1) & 0xFF) in (ord("q"), 27)
 
 # --- Frame inference ---
@@ -172,39 +179,44 @@ class MarkerDetector:
         self.config = config
         self.detector = create_detector(config.dictionary_name)
         self.size = (config.calibration_width, config.calibration_height)
-        self.matrix = None
-        if config.calibration_file:
-            self.matrix, self.dist = load_calibration(config.calibration_file, self.size)
-        else:
-            warnings.warn('Approximate calibration gives unreliable distances', stacklevel=2)
-            self.dist = np.zeros((5, 1), dtype=np.float32)
+        self.fallback = None
 
-    def detect(self, frame: np.ndarray, *, draw: bool = False) -> list[Detection]:
+    def _calibration(self, frame: Frame) -> tuple[np.ndarray, np.ndarray | None]:
+        # Frame intrinsics already match this image and its distortion model.
+        if frame.camera_matrix is not None:
+            return frame.camera_matrix, frame.dist_coeffs
+        if not self.config.calibration_file:
+            warnings.warn('Approximate calibration gives unreliable distances', stacklevel=2)
+            return approximate_camera_matrix(frame.bgr), None
+
+        if self.fallback is None:
+            self.fallback = load_calibration(self.config.calibration_file, self.size)
+        matrix, dist = self.fallback
+        return scale_camera_matrix(matrix, self.size, frame.bgr.shape[1::-1]), dist
+
+    def detect(self, frame: Frame, *, draw: bool = False) -> list[MarkerObservation]:
         '''Return poses in camera coordinates. Only draw=True modifies the input.'''
-        corners, ids, _ = detect_markers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), self.detector)
+
+        image = frame.bgr
+        corners, ids, _ = detect_markers(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), self.detector)
         if ids is None:
             return []
 
-        # OpenCV expects (width, height). NumPy stores (height, width, channels).
-        if self.matrix is None:
-            matrix = approximate_camera_matrix(frame)
-        else:
-            matrix = scale_camera_matrix(self.matrix, self.size, frame.shape[1::-1])
-
+        matrix, dist = self._calibration(frame)
         size = self.config.marker_size_m
-        rvecs, tvecs = estimate_marker_poses(corners, size, matrix, self.dist)
+        rvecs, tvecs = estimate_marker_poses(corners, size, matrix, dist)
 
         if draw:
-            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-            draw_marker_corners(frame, corners)
+            cv2.aruco.drawDetectedMarkers(image, corners, ids)
+            draw_marker_corners(image, corners)
             for rvec, tvec in zip(rvecs, tvecs):
-                cv2.drawFrameAxes(frame, matrix, self.dist, rvec, tvec, size / 2)
+                cv2.drawFrameAxes(image, matrix, dist, rvec, tvec, size / 2)
 
-        return [(int(marker), *describe_pose(tvec)) for marker, tvec in zip(ids.flatten(), tvecs)]
+        return [describe_pose(int(marker), tvec) for marker, tvec in zip(ids.flatten(), tvecs)]
 
 # --- Live capture and command line ---
 
-def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], None] | None = None, preview: bool = False,) -> None:
+def run(config: DetectorConfig, *, on_detections: Callable[[list[MarkerObservation]], None] | None = None, preview: bool = False,) -> None:
     '''Capture frames and optionally deliver detections, including empty frames.'''
 
     detector = MarkerDetector(config)
@@ -213,9 +225,7 @@ def run(config: DetectorConfig, *, on_detections: Callable[[list[Detection]], No
         # continuously capture frames from the camera and process them until the user presses 'q' or Escape
         while True:
             # read a frame from the camera
-            success, frame = camera.read()
-            if not success:
-                raise RuntimeError("Could not read a frame from the camera.")
+            frame = read_frame(camera)
 
             detections = detector.detect(frame, draw=preview)
             if on_detections is not None:

@@ -1,0 +1,5 @@
+-r ../requirements.txt
+
+# Live RealSense capture and calibration
+pyrealsense2-macosx==2.56.5 ; sys_platform == "darwin"
+pyrealsense2 ; sys_platform != "darwin"

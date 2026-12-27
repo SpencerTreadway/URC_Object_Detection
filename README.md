@@ -6,6 +6,36 @@ Train single-class YOLO detectors from RealSense recordings and estimate ArUco m
 - [Try the hammer model](LEARNING.md) on a saved frame and follow the geometry.
 - [Design decisions](DESIGN.md) and [change history](CHANGELOG.md).
 
+## Environment
+
+Run from the repository root with Python 3.12. For a new Conda environment, run these commands once. If `urc-rover-env` exists, start with activation.
+
+```bash
+conda create -n urc-rover-env python=3.12 pip
+conda activate urc-rover-env
+python -m pip install -r requirements.txt
+```
+
+The core install supports OpenCV cameras, ArUco, recorded DB3 extraction and offline depth processing. Add only the workflows you use.
+
+| Workflow | Command |
+| --- | --- |
+| Live RealSense capture and calibration | `python -m pip install -r requirements/hardware.txt` |
+| YOLO inference and fine-tuning | `python -m pip install -r requirements/yolo.txt` |
+| YOLO plus OWLv2 prelabeling | `python -m pip install -r requirements/training.txt` |
+
+The [package snapshot](requirements/macos-arm64-snapshot.txt) records the Python distributions installed on Apple Silicon with Python 3.12.16. To match those versions for the full workflow on the same platform, use the following installation command in a fresh environment instead of the unpinned installs above. Label Studio runs separately.
+
+```bash
+python -m pip install -r requirements/training.txt -r requirements/hardware.txt -c requirements/macos-arm64-snapshot.txt
+```
+
+Verify any installation with `python -m pip check` and `python -m unittest discover -s tests -v`. The core suite skips YOLO when absent. Hardware tests use simulated frames. The [saved-image example](LEARNING.md) exercises actual YOLO weights.
+
+## Camera calibration
+
+The NumPy files in `calibration/` store the camera matrix (`K`) and distortion coefficients (`dist`) for each stream. ArUco uses frame calibration first, then the saved color calibration. The bundled files lack resolution metadata. The 640×480 fallback is an assumption. Running `python get_cam_data.py` with a working RealSense **replaces both files** with the active profiles and their image sizes.
+
 ## Where files belong
 
 | Location | Contents |
@@ -37,4 +67,4 @@ The review CSV lists one row per box and a blank rectangle for background images
 
 ## Planned organization
 
-Move reusable camera, replay, detector, ArUco, and localization code into `perception/` incrementally. Keep command-line entry points in `scripts/`. Add task YAML configurations as their consumers move. Grasping, tracking, gestures, autonomy, simulation, deployment, and benchmarks are future work.
+The [shared perception types](perception/types.py) define camera inputs and detector outputs. See [frame conventions](DESIGN.md#frame-conventions) for axes, units, and calibration. Reusable camera, replay, detector, ArUco, and localization code will move into `perception/` incrementally. Keep command-line entry points in `scripts/`. Add task YAML configurations as their consumers move. Grasping, tracking, gestures, autonomy, simulation, deployment, and benchmarks are future work.

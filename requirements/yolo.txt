@@ -1,0 +1,4 @@
+-r ../requirements.txt
+
+# Ultralytics supplies both YOLO inference and fine-tuning.
+ultralytics>=8.3.0

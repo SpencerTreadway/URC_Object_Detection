@@ -1,0 +1,6 @@
+-r yolo.txt
+
+# OWLv2 annotation proposals
+torch>=2.1.0
+transformers>=4.40.0
+Pillow>=10.0.0

@@ -4,6 +4,10 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-26
 
+- Split core, RealSense, YOLO and OWLv2 dependencies. Recorded the macOS arm64 Python package snapshot and documented installation and calibration in the README.
+
+- OpenCV and RealSense capture now produce shared `Frame` inputs. Both detectors consume frames, ArUco returns named marker observations, and box depth estimation requires color-aligned depth. Updated the headless example and added acquisition and inference tests.
+
 - Replaced hammer `notes.json` with a Label Studio review export reconstructed from 684 YOLO boxes across 869 frames. Recorded the existing split explicitly.
 - Standardized proposal summaries and review previews for both objects. Verified that the combined hammer prelabels preserve predictions and source metadata for all 869 frames.
 

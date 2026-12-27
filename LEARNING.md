@@ -12,19 +12,23 @@ Run from the repository root in the project Python environment. This example use
 import cv2
 
 from object_detection_camera import ObjectDetector
+from perception.types import Frame
 
-frame = cv2.imread('image_processing/frames/orange_hammer/table_01/rgb/000150.png')
+image = cv2.imread('image_processing/frames/orange_hammer/table_01/rgb/000150.png')
+frame = Frame(bgr=image, timestamp=0.0)  # Single still image, no elapsed time.
 detector = ObjectDetector('runs/detect/orange_hammer/weights/best.pt', device='cpu')
 
 for obj in detector.detect(frame):
     left, top, right, bottom = obj.bounding_box
-    crop = frame[top:bottom, left:right]
+    crop = frame.bgr[top:bottom, left:right]
     print(obj.label, round(obj.confidence, 3), crop.shape)
 ```
 
 Boxes use horizontal then vertical coordinates. NumPy indexes rows before columns. The crop should have shape `(bottom - top, right - left, 3)`. This is an inference check only. The current hammer run trained on `table_02` and used `table_01` for validation. The example comes from that validation recording.
 
 ## Recover a 3D point
+
+For live RGB-D capture, create `alignment = create_color_depth_alignment()` once. Each call to `read_realsense_frame(pipeline, alignment)` produces a frame you can pass to both detectors. For a hammer, use `get_bounding_box_distance(frame, obj.bounding_box, orange_hammer_mask(frame.bgr))` to estimate median forward depth in meters. That median alone does not identify a particular surface point.
 
 Pick a foreground pixel `(u, v)` with valid, color-aligned depth. For a recorded aligned PNG, multiply `depth[v, u]` by `depth_scale_m_per_unit` from the matching `intrinsics.json` to obtain forward depth Z in meters. Zero means missing data.
 

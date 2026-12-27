@@ -4,14 +4,22 @@
 
 ## Share one frame across detectors
 
-The caller owns capture. Both detectors accept a BGR array and return a list, including an empty list when nothing is detected. Keep `draw=False` during measurement so overlays cannot affect another detector or the foreground mask.
+The caller owns capture. Both detectors accept a [Frame](perception/types.py) and return a list, including an empty list when nothing is detected. Keep `draw=False` during measurement so overlays cannot affect another detector or the foreground mask.
 
 | Component | Output per detection |
 | --- | --- |
 | [ObjectDetector](object_detection_camera.py) | Class ID, label, confidence, half-open pixel box |
 | [MarkerDetector](aruco_camera.py) | ID, camera XYZ and range in meters, horizontal and vertical bearings in degrees |
 
-ArUco computes rotation internally for drawing axes. The public tuple omits rotation. A shared live loop and the camera-to-rover transform remain to be implemented.
+YOLO returns `Detection` objects. ArUco returns `MarkerObservation` objects and uses rotation internally for drawing axes. A shared live loop and the camera-to-rover transform remain to be implemented.
+
+## Frame conventions
+
+- `bgr` is a uint8 array shaped (height, width, 3). Pixel (x, y) indexes `bgr[y, x]`. Boxes exclude their right and bottom edges.
+- Timestamps are seconds. OpenCV uses host monotonic time at receipt. RealSense uses the color frame clock. Compare timestamps only within the same clock domain.
+- Camera axes point right, down and forward. Positions and Euclidean range are meters. Bearing is positive right and elevation positive up, both in degrees.
+- ArUco uses frame intrinsics at the supplied resolution. Omitted distortion coefficients imply zero distortion for that matrix. Without a matrix it falls back to the configured calibration or, if disabled, an approximation.
+- RealSense capture copies the SDK buffers. Z16 depth uses zero for missing measurements and `depth_scale` meters per unit. Color boxes require depth aligned to the color grid. Their median Z is forward depth.
 
 ## Split by recording
 
@@ -25,7 +33,7 @@ The hammer manifest fixes `table_01` as validation (356 images) and `table_02` a
 
 Timestamp matching limits motion error. Registration maps measurements between the two cameras. Both matter when sampling depth under a color detection.
 
-- **Live** — Pass `create_color_depth_alignment()` to the [RealSense frame reader](realsense_init.py).
+- **Live** — Pass the result of `create_color_depth_alignment()` to [read_realsense_frame](realsense_init.py). Omit it to retain the raw depth grid.
 - **Recorded** — Run [extraction](extract_db3_frames.py) with `--align-depth` into a fresh directory. Use `aligned_depth/` for color boxes. Preserve `depth/` for the original sensor grid.
 
 Recorded registration assumes undistorted images and known depth units. When samples collide, the nearest color-camera Z wins. Holes remain zero. Sparse valid pixels and orange background objects can bias the masked median.
