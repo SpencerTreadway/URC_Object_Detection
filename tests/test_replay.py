@@ -9,6 +9,7 @@ import numpy as np
 
 from perception.replay import replay
 from perception.types import Frame
+from realsense_init import get_bounding_box_distance
 
 class ReplayTests(unittest.TestCase):
     def setUp(self):
@@ -46,6 +47,12 @@ class ReplayTests(unittest.TestCase):
         with patch('perception.replay.time.monotonic_ns', side_effect=[0, 0, 50000000]), patch('perception.replay.time.sleep') as sleep:
             self.assertEqual([frame.index for frame in replay(self.path, realtime=True)], [0, 1])
             sleep.assert_called_once_with(0.15)
+
+    def test_selected_raw_frame_cannot_localize(self):
+        frames = list(replay(self.path, indices={1}))
+        self.assertEqual([frame.index for frame in frames], [1])
+        with self.assertRaises(ValueError):
+            get_bounding_box_distance(frames[0], (0, 0, 3, 1))
 
     def test_unreadable_depth(self):
         (self.path / 'depth.png').write_bytes(b'broken')

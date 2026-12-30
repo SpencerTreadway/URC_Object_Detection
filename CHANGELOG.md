@@ -2,6 +2,10 @@
 
 Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learning](LEARNING.md) for a walkthrough.
 
+## 2026-12-30
+
+- Added indexed replay, synthetic registration tests and [ten RGB-D boundary comparisons](CALIBRATION_REPORT.md). Raw depth remains excluded from box localization.
+
 ## 2026-12-27
 
 - Added offline RGB-D replay with original timing, fast and manual modes, a side-by-side preview and tests for raw depth, scale conversion, pacing and unreadable images.

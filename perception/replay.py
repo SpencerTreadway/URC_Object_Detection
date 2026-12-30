@@ -49,7 +49,7 @@ def _read_image(path: Path, index: int, profile: dict, depth: bool) -> np.ndarra
         raise ValueError(f'Frame {index}: expected {shape} {np.dtype(dtype)} at {path}, got {image.shape} {image.dtype}')
     return image
 
-def replay(session: Path, *, realtime: bool = False) -> Iterator[RecordedFrame]:
+def replay(session: Path, *, realtime: bool = False, indices: set[int] | None = None) -> Iterator[RecordedFrame]:
     '''Advance once per next() call, optionally pacing delivery by color time.'''
     info = json.loads((session / 'intrinsics.json').read_text())
     color = info['color']
@@ -61,6 +61,8 @@ def replay(session: Path, *, realtime: bool = False) -> Iterator[RecordedFrame]:
         start_ns = None
         for row in csv.DictReader(manifest):
             index = int(row['index'])
+            if indices is not None and index not in indices:
+                continue
             color_ns = int(row['color_timestamp_ns'])
             frame = RecordedFrame(
                 index=index,
