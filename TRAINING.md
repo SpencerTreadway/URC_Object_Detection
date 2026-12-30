@@ -23,7 +23,31 @@ python zero_shot_prelabel.py datasets/NAME/images image_processing/prelabels/NAM
 - `--threshold 0.2` sets the minimum proposal score. Lower it to catch more candidates.
 - `--ls-prefix images` assumes the Label Studio local file root is `datasets/NAME/`.
 
-Import `image_processing/prelabels/NAME/labelstudio_predictions.json` into Label Studio. Submit one review per frame, including empty annotations for negatives. Export full JSON to `datasets/NAME/reviewed.json`.
+### Optional second pass for a known object
+
+Use a single-class YOLO checkpoint for the same target when at most one instance appears per frame. For a new class, complete the first review and training cycle first.
+
+```bash
+python scripts/refine_prelabels.py datasets/NAME image_processing/prelabels/NAME image_processing/prelabels/NAME/refined --model runs/detect/NAME/weights/best.pt
+```
+
+- Use a fresh output directory. The script records the checkpoint hash and inference settings in `model.json`.
+- The highest-confidence YOLO box meeting `--conf 0.5` becomes the proposal. Empty frames remain review tasks. Orange previews show OWLv2 boxes and green shows YOLO.
+- In `summary.csv`, prioritize added or missing targets, multiple proposals, border crops and disagreements (best overlap below 0.5 IoU). Check empty frames too.
+- Add `--evaluate-val` only with existing reviewed labels. It scores the validation split after export. Mean best IoU counts missed positives as zero. Each image can match once at IoU ≥ 0.5.
+- Open `refined/labelstudio_predictions.json` for review if you ran this pass. Match the Label Studio class to the checkpoint name.
+
+### Review in Label Studio
+
+By default, import `image_processing/prelabels/NAME/labelstudio_predictions.json` into Label Studio. Review every frame, including those with no proposals.
+
+1. Add a box for each identifiable target. For cropped objects, enclose only the visible portion up to the image boundary.
+2. Remove false positives and duplicate boxes. Fit each remaining box to the visible object.
+3. Flag ambiguous blur or cropping for a second look. If only an unidentifiable fragment remains, submit an empty annotation.
+
+Export full JSON to `datasets/NAME/reviewed.json`. Keep the original proposals for comparison.
+
+The [controller review](image_processing/prelabels/white_controller/review_summary.csv) illustrates why empty proposals need inspection. Visual review added targets in 80 frames with no proposals and cleared all proposals in 36 frames. The saved boxes can be imported again. The visual corrections have no recorded algorithm for regenerating them from images alone.
 
 ## 3. Import reviewed labels
 

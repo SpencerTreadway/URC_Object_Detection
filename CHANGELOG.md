@@ -4,6 +4,8 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-30
 
+- Added optional single-instance YOLO prelabels and OWLv2 disagreement flags. On controller validation recordings p04 and n03, the existing best checkpoint matched 43 of 43 reviewed positives at IoU ≥ 0.5 with zero false positives. Saved OWLv2 proposals matched one. These recordings were used for checkpoint selection.
+
 - Added indexed replay, synthetic registration tests and [ten RGB-D boundary comparisons](CALIBRATION_REPORT.md). Raw depth remains excluded from box localization.
 
 ## 2026-12-27
