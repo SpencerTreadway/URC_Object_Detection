@@ -8,3 +8,7 @@ __pycache__/
 
 # Regenerated split images, labels, caches and machine-specific data.yaml
 /datasets/*/yolo_by_recording/
+
+# Local segmentation checkpoint and regenerable previews
+/pretrained_models/mobile_sam.pt
+/image_processing/prelabels/*/segmented/

@@ -58,3 +58,11 @@ A hammer occupies only part of its box. Compare the median depth over all valid 
 [Batch preparation](scripts/prepare_recordings.py) runs [the extractor](extract_db3_frames.py) for each DB3 file. Two recordings can both produce `000000.png`. Prefixing each RGB copy with the recording name keeps both images identifiable during review.
 
 [Annotation import](scripts/import_annotations.py) converts reviewed rectangles. A box starting at (10%, 20%) with width 40% and height 20% has center (30%, 30%). Its YOLO row is `0 0.3 0.3 0.4 0.2`. A submitted empty review means background. An unreviewed image is still unknown.
+
+## From a box to a mask
+
+[MobileSAM refinement](scripts/segment_prelabels.py) uses each detector box as a spatial prompt. The detector supplies the class. SAM estimates which pixels belong together, so a prompt on a controller grip can segment just the grip. A high mask quality score alone cannot establish object identity.
+
+Each mask is a full-resolution grayscale PNG on the color grid. Zero means background and 255 means candidate foreground. Its half-open bounding box ends one pixel beyond the last foreground column and row. This preserves objects touching the image border.
+
+For depth localization, first verify that depth is registered to the same color grid. Convert the PNG to a boolean mask and intersect it with valid depth. Applying color masks directly to raw depth can select the wrong surface.

@@ -23,6 +23,21 @@ python zero_shot_prelabel.py datasets/NAME/images image_processing/prelabels/NAM
 - `--threshold 0.2` sets the minimum proposal score. Lower it to catch more candidates.
 - `--ls-prefix images` assumes the Label Studio local file root is `datasets/NAME/`.
 
+### Optional segmentation for a new object
+
+Run MobileSAM after OWLv2. This needs the existing YOLO dependencies and [MobileSAM weights](https://github.com/ultralytics/assets/releases/download/v8.4.0/mobile_sam.pt) at `pretrained_models/mobile_sam.pt`. The tested SHA-256 is `6dbb90523a35330fedd7f1d3dfc66f995213d81b29a5ca8108dbcdd4e37d6c2f`.
+
+```bash
+python scripts/segment_prelabels.py datasets/NAME image_processing/prelabels/NAME image_processing/prelabels/NAME/segmented
+```
+
+- Use a fresh output directory. Import its `labelstudio_predictions.json` for rectangle review. Original detector scores are preserved.
+- Each proposal prompts one mask. Orange outlines show input boxes, blue shading shows candidate masks and green outlines show accepted mask bounds. Duplicate proposals can yield duplicate masks.
+- `--min-quality 0.75` gates SAM's estimated mask quality. `--min-iou 0.5` gates overlap between the input box and the tight mask box. Both are starting heuristics. Failed checks retain the original box.
+- Check `summary.csv` for `no_prompt` frames. SAM cannot recover a missed object without a prompt. Inspect these manually.
+- `masks.csv` maps each zero-based prompt to its decision and candidate PNG, including rejected candidates. A blank path means no usable mask. Only `segmented` rows changed or confirmed the proposed bounds. Review the masks separately before using them.
+- `--evaluate-val` compares boxes against existing single-instance validation labels after export. It does not measure mask accuracy.
+
 ### Optional second pass for a known object
 
 Use a single-class YOLO checkpoint for the same target when at most one instance appears per frame. For a new class, complete the first review and training cycle first.
