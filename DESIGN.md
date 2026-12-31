@@ -27,7 +27,9 @@ Adjacent frames share appearance and background. [Training](object_detection_tra
 
 CSV keeps the recording plan editable without adding a configuration parser. The plan describes source files. Future task YAML files can describe runtime settings independently.
 
-The hammer manifest fixes `table_01` as validation (356 images) and `table_02` as training (513 images). All 201 background-only images are in training. The validation split cannot measure false alarms on background-only scenes. Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
+[The manifest builder](scripts/build_manifest.py) matches renamed PNG exports using the decoded BGR shape, dtype and pixel bytes. Each digest must identify a unique source. Each experiment keeps recording IDs, session names and identical image content within one partition. The CSV paths are relative to the annotated dataset. The timestamp is the integer color timestamp in nanoseconds. The frame index identifies a saved pair and the color message ID identifies its source DB3 message. Neither is guaranteed to be a hardware frame counter. Environment tags come from session filenames.
+
+[Experiment A](datasets/orange_hammer_dataset_01/experiments/A/manifest.csv) trains on table_01 and validates on table_02, placing all 201 background images in validation. [Experiment B](datasets/orange_hammer_dataset_01/experiments/B/manifest.csv) fixes `table_01` as validation (356 images) and `table_02` as training (513 images). All 201 background-only images are in training. The validation split cannot measure false alarms on background-only scenes. Both recordings show studio tabletop scenes, so outdoor performance remains unmeasured.
 
 ## Keep raw and registered depth separate
 

@@ -4,6 +4,8 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-30
 
+- Added reciprocal hammer manifests and trainer support for `--manifest`. Two independent builds matched all 869 exports (668 positive, 201 background) with no invalid annotations, shared sessions or shared image digests across partitions. Both builds produced identical CSV bytes and prepared file membership.
+
 - Added optional MobileSAM box prompts, binary color-grid masks, preview overlays and guarded rectangle export. Processed 746 controller prompts across 567 frames. 739 passed both gates. The remaining seven retained their original boxes. Validation recall stayed at 1/43 because OWLv2 supplied no prompts for 42 positives.
 
 - Added optional single-instance YOLO prelabels and OWLv2 disagreement flags. On controller validation recordings p04 and n03, the existing best checkpoint matched 43 of 43 reviewed positives at IoU ≥ 0.5 with zero false positives. Saved OWLv2 proposals matched one. These recordings were used for checkpoint selection.

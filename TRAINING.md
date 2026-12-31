@@ -80,6 +80,23 @@ python scripts/review_prelabels.py datasets/NAME image_processing/prelabels/NAME
 
 Compare `corrected_preview/` with `preview/`. The script writes `review_summary.csv` and preserves existing review outputs.
 
+### Optional hammer recording experiments
+
+Build both splits from the existing annotated exports and extracted recordings. This verifies the labels, matches decoded image pixels and stages the YOLO files without starting training.
+
+```bash
+python scripts/build_manifest.py datasets/orange_hammer_dataset_01 --plan configs/orange_hammer.csv --frames image_processing/frames/orange_hammer --output datasets/orange_hammer_dataset_01/experiments
+```
+
+Experiment B follows the CSV plan. A reverses it. Repeating the command checks existing outputs. Use a fresh output path for a changed dataset. Invalid labels are reported in `annotation_errors.csv` under the selected output directory.
+
+To train either experiment, use a separate run name for each manifest.
+
+```bash
+python object_detection_train.py --manifest datasets/orange_hammer_dataset_01/experiments/A/manifest.csv --name hammer_A --model pretrained_models/yolo11n.pt --batch 8 --device mps
+python object_detection_train.py --manifest datasets/orange_hammer_dataset_01/experiments/B/manifest.csv --name hammer_B --model pretrained_models/yolo11n.pt --batch 8 --device mps
+```
+
 ## 4. Train YOLO
 
 ```bash

@@ -14,3 +14,6 @@ __pycache__/
 /image_processing/prelabels/*/segmented/
 
 experimentation.ipynb
+
+# Rebuild the YOLO directories from the tracked experiment manifests
+/datasets/*/experiments/*/prepared/

@@ -13,6 +13,7 @@ Example:
 
 import argparse
 import csv
+import filecmp
 import json
 import random
 import shutil
@@ -67,12 +68,42 @@ def link_or_copy(source: Path, destination: Path) -> None:
 
 # --- Recording-level holdout and YOLO layout ---
 
+def read_manifest(dataset: Path, path: Path, class_count: int) -> list[dict]:
+    """Verify the declared content before adapting an experiment to the trainer."""
+    from scripts.build_manifest import check_splits, image_digest, validate_labels
+
+    with path.open(newline='') as file:
+        rows = list(csv.DictReader(file))
+    check_splits(rows)
+
+    # require exact membership and same-stem labels before opening any supplied path
+    expected = {image.name: label.name for image, label in image_label_pairs(dataset)}
+    assignments = []
+    for row in rows:
+        name = Path(row['image_path']).name
+        label = expected.pop(name, None)
+        if not label or row['image_path'] != f'images/{name}' or row['label_path'] != f'labels/{label}':
+            raise ValueError(f'Invalid or repeated manifest pair for {name}')
+
+        # detect changed pixels or invalid annotations even when a cache exists
+        if image_digest(dataset / row['image_path']) != row['image_sha256']:
+            raise ValueError(f'Image digest mismatch for {name}')
+        errors = validate_labels(dataset / row['label_path'], class_count)
+        if errors:
+            raise ValueError(f'{label}: {errors}')
+        assignments.append(dict(image=name, recording=row['session'], split=row['split']))
+    if expected:
+        raise ValueError(f'Missing manifest entries: {sorted(expected)}')
+    return assignments
+
 def prepare_dataset(
     source_dir: Path,
     output_dir: Path,
     validation_fraction: float,
     seed: int,
     rebuild: bool,
+    *,
+    manifest_path: Path | None = None,
 ) -> Path:
     """Create the train/val directory layout expected by Ultralytics."""
 
@@ -81,23 +112,27 @@ def prepare_dataset(
 
     # load the class names and map each exported image to its recording
     classes = read_classes(source_dir / 'classes.txt')
-    with (source_dir / 'recordings.csv').open(newline='') as file:
-        recordings = {}
-        reader = csv.DictReader(file)
-        assignments = {}
-        for row in reader:
-            # check for duplicate filenames and missing recording IDs
-            name = row['image']
-            if name in recordings or not row['recording'].strip():
-                raise ValueError(f'Invalid or duplicate recording assignment for {name}')
-            recording = row['recording'].strip()
-            recordings[name] = recording
+    if manifest_path is not None:
+        rows = read_manifest(source_dir, manifest_path, len(classes))
+    else:
+        with (source_dir / 'recordings.csv').open(newline='') as file:
+            rows = list(csv.DictReader(file))
 
-            # The first row fixes the split for every frame from this recording.
-            if 'split' in row:
-                split = row['split']
-                if split not in ('train', 'val') or assignments.setdefault(recording, split) != split:
-                    raise ValueError(f'Invalid or conflicting split for {recording}')
+    recordings = {}
+    assignments = {}
+    for row in rows:
+        # check for duplicate filenames and missing recording IDs
+        name = row['image']
+        if name in recordings or not row['recording'].strip():
+            raise ValueError(f'Invalid or duplicate recording assignment for {name}')
+        recording = row['recording'].strip()
+        recordings[name] = recording
+
+        # The first row fixes the split for every frame from this recording.
+        if 'split' in row:
+            split = row['split']
+            if split not in ('train', 'val') or assignments.setdefault(recording, split) != split:
+                raise ValueError(f'Invalid or conflicting split for {recording}')
 
     # group image and label pairs by source recording before deciding the split
     pairs = image_label_pairs(source_dir)
@@ -141,6 +176,17 @@ def prepare_dataset(
     splits = (('train', training_pairs), ('val', validation_pairs))
     yaml_path = output_dir / 'data.yaml'
 
+    # keep the cached configuration tied to this dataset location and class order
+    configuration = "\n".join(
+        [
+            f"path: {json.dumps(str(output_dir.resolve()))}",
+            "train: train/images",
+            "val: val/images",
+            f"names: {json.dumps(classes)}",
+            "",
+        ]
+    )
+
     # A cached split may predate the current recording plan. Verify membership before reuse.
     if output_dir.exists():
         if rebuild:
@@ -150,8 +196,20 @@ def prepare_dataset(
                 folder = output_dir / split / 'images'
                 if set(folder.iterdir() if folder.is_dir() else []) != {folder / image.name for image, _ in items}:
                     raise FileExistsError(f'{output_dir} has a different split. Choose a new directory or use --rebuild')
+                # reject stale copies or labels even when the image names still match
+                if manifest_path is not None:
+                    labels = output_dir / split / 'labels'
+                    if not labels.is_dir() or set(labels.glob('*.txt')) != {labels / label.name for _, label in items}:
+                        raise FileExistsError(f'Stale labels in {labels}')
+                    for image, label in items:
+                        for source, cached in ((image, folder / image.name), (label, labels / label.name)):
+                            if not cached.samefile(source) and not filecmp.cmp(source, cached, shallow=False):
+                                raise FileExistsError(f'Stale prepared file: {cached}')
+
             if not yaml_path.is_file():
                 raise FileNotFoundError(yaml_path)
+            if manifest_path is not None and yaml_path.read_text() != configuration:
+                raise FileExistsError(f'Stale dataset configuration: {yaml_path}')
             return yaml_path
 
     # stage each image alongside its corresponding label in the selected partition
@@ -160,18 +218,7 @@ def prepare_dataset(
             link_or_copy(image_path, output_dir / split / "images" / image_path.name)
             link_or_copy(label_path, output_dir / split / "labels" / label_path.name)
 
-    # write the data.yaml file with the dataset path, training and validation image directories, and class names
-    yaml_path.write_text(
-        "\n".join(
-            [
-                f"path: {json.dumps(str(output_dir.resolve()))}",
-                "train: train/images",
-                "val: val/images",
-                f"names: {json.dumps(classes)}",
-                "",
-            ]
-        )
-    )
+    yaml_path.write_text(configuration)
     return yaml_path
 
 # --- Training command ---
@@ -190,6 +237,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Prepared dataset directory (default: <dataset>/yolo_by_recording)",
     )
+    parser.add_argument('--manifest', type=Path, help='Verified experiment CSV with explicit session assignments')
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
@@ -215,13 +263,15 @@ def main() -> None:
     from ultralytics import YOLO
 
     # prepare the split and pass its dataset configuration to YOLO
-    prepared_dir = args.prepared_dataset or args.dataset / "yolo_by_recording"
+    default_dir = args.manifest.parent / 'prepared' if args.manifest else args.dataset / 'yolo_by_recording'
+    prepared_dir = args.prepared_dataset or default_dir
     data_yaml = prepare_dataset(
         args.dataset,
         prepared_dir,
         args.validation_fraction,
         args.seed,
         args.rebuild,
+        manifest_path=args.manifest,
     )
 
     # Ultralytics prefixes relative project paths with its own runs/<task> directory.
