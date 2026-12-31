@@ -11,6 +11,7 @@ class Frame:
     bgr: np.ndarray
     timestamp: float
 
+    # depth is optional even when the color camera has calibration data
     depth: np.ndarray | None = None
     camera_matrix: np.ndarray | None = None
     dist_coeffs: np.ndarray | None = None
@@ -26,6 +27,8 @@ class Detection:
     class_id: int
     label: str
     confidence: float
+
+    # store left, top, right and bottom in pixels with exclusive right and bottom edges
     bounding_box: tuple[int, int, int, int]
 
 # --- Fiducial marker observations ---
@@ -36,10 +39,12 @@ class MarkerObservation:
 
     marker_id: int
 
+    # camera coordinates in meters, with x right, y down and z forward
     x: float
     y: float
     z: float
 
+    # distance is in meters and both angles are in degrees
     distance: float
     bearing: float
     elevation: float

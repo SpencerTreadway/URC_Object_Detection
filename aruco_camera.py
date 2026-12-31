@@ -119,6 +119,7 @@ def estimate_marker_poses(corners, marker_size_m: float, camera_matrix: np.ndarr
 
 def describe_pose(marker_id: int, translation: np.ndarray) -> MarkerObservation:
     '''Return x, y, z, distance, horizontal, and vertical bearing in degrees.'''
+
     # reshape the translation vector to a 3-element array and unpack the x, y, z coordinates
     x, y, z = translation.reshape(3)
     # calculate the Euclidean distance from the camera to the marker
@@ -189,6 +190,7 @@ class MarkerDetector:
             warnings.warn('Approximate calibration gives unreliable distances', stacklevel=2)
             return approximate_camera_matrix(frame.bgr), None
 
+        # load the fallback calibration once and scale it to the current frame size
         if self.fallback is None:
             self.fallback = load_calibration(self.config.calibration_file, self.size)
         matrix, dist = self.fallback
@@ -197,21 +199,25 @@ class MarkerDetector:
     def detect(self, frame: Frame, *, draw: bool = False) -> list[MarkerObservation]:
         '''Return poses in camera coordinates. Only draw=True modifies the input.'''
 
+        # locate marker corners in grayscale and skip pose estimation for empty frames
         image = frame.bgr
         corners, ids, _ = detect_markers(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), self.detector)
         if ids is None:
             return []
 
+        # estimate each pose using the configured physical marker size in meters
         matrix, dist = self._calibration(frame)
         size = self.config.marker_size_m
         rvecs, tvecs = estimate_marker_poses(corners, size, matrix, dist)
 
+        # draw the marker outline and local axes only when a preview is requested
         if draw:
             cv2.aruco.drawDetectedMarkers(image, corners, ids)
             draw_marker_corners(image, corners)
             for rvec, tvec in zip(rvecs, tvecs):
                 cv2.drawFrameAxes(image, matrix, dist, rvec, tvec, size / 2)
 
+        # pair each translation vector with its detected marker ID
         return [describe_pose(int(marker), tvec) for marker, tvec in zip(ids.flatten(), tvecs)]
 
 # --- Live capture and command line ---
@@ -227,6 +233,7 @@ def run(config: DetectorConfig, *, on_detections: Callable[[list[MarkerObservati
             # read a frame from the camera
             frame = read_frame(camera)
 
+            # deliver observations to the callback even when no markers are visible
             detections = detector.detect(frame, draw=preview)
             if on_detections is not None:
                 on_detections(detections)

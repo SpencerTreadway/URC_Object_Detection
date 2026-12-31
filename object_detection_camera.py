@@ -29,6 +29,8 @@ class ObjectDetector:
 
     def detect(self, frame: Frame, *, draw: bool = False) -> list[Detection]:
         '''Return half-open pixel boxes on a BGR frame. Only draw=True modifies the input.'''
+
+        # run inference on the color image and move the predicted boxes to CPU memory
         result = self.model.predict(source=frame.bgr, **self.options)[0]
         boxes = result.boxes.cpu().numpy()
 
@@ -40,6 +42,7 @@ class ObjectDetector:
             box = (int(left), int(top), int(right), int(bottom))
             detections.append(Detection(int(cls), result.names[int(cls)], float(score), box))
 
+        # annotate the input only when the caller requests a preview
         if draw:
             frame.bgr[:] = result.plot()
         return detections
@@ -58,12 +61,16 @@ def run(
 ) -> None:
     """Capture frames and draw detections until q or Escape is pressed."""
 
+    # initialize the detector and camera once for the capture loop
     detector = ObjectDetector(model_path, confidence, image_size, device)
     camera = open_camera(source)
     try:
         while True:
+            # capture a frame and run inference before drawing the preview window
             frame = read_frame(camera)
             detections = detector.detect(frame, draw=preview)
+
+            # send the current observations to the caller, including empty results
             if on_detections is not None:
                 on_detections(detections)
 

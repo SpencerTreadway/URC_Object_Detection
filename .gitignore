@@ -12,3 +12,5 @@ __pycache__/
 # Local segmentation checkpoint and regenerable previews
 /pretrained_models/mobile_sam.pt
 /image_processing/prelabels/*/segmented/
+
+experimentation.ipynb

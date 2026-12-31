@@ -32,6 +32,8 @@ def open_camera(source: int | str) -> cv2.VideoCapture:
 
 def read_frame(camera: cv2.VideoCapture) -> Frame:
     '''Timestamp a BGR image at receipt using the host monotonic clock.'''
+
+    # check the capture result before passing the image to a detector
     success, image = camera.read()
     if not success or image is None:
         raise RuntimeError('Could not read a frame from the camera')

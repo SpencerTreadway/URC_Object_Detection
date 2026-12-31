@@ -26,6 +26,7 @@ class TrainingTests(unittest.TestCase):
             value=dict(rectanglelabels=['Tool'], x=10, y=20, width=40, height=20),
         )
 
+        # stage a positive frame in each split and a reviewed negative in validation
         for name, split, kind in [
             ('a', 'train', 'positive'),
             ('b', 'val', 'positive'),
@@ -52,6 +53,7 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual(list(map(float, box.split())), [0, 0.3, 0.3, 0.4, 0.2])
 
     def test_unreviewed_is_not_background(self):
+        # remove the submitted review to distinguish an unfinished task from background
         self.tasks[-1]['annotations'] = []
         self.export.write_text(json.dumps(self.tasks))
 
@@ -63,5 +65,6 @@ class TrainingTests(unittest.TestCase):
         import_reviews(self.root, self.export, 'Tool')
         self.manifest.write_text(self.manifest.read_text().replace('b.png,b,val', 'b.png,a,val'))
 
+        # reject a recording assigned to both partitions before preparing any images
         with self.assertRaisesRegex(ValueError, 'conflicting split'):
             prepare_dataset(self.root, self.output, 0.2, 42, False)

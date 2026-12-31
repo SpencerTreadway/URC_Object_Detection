@@ -86,12 +86,16 @@ def wait_for_color_and_depth_frames(pipeline, alignment=None, timeout_ms=None):
 
 def read_realsense_frame(pipeline, alignment=None, timeout_ms: int | None = None) -> Frame:
     '''Capture a BGR frame and optional depth. Use create_color_depth_alignment() for color boxes.'''
+
+    # require a color frame even when the depth stream has no matching sample
     color, depth = wait_for_color_and_depth_frames(pipeline, alignment, timeout_ms)
     if not color:
         raise RuntimeError('Could not read a color frame from the RealSense camera')
 
     # Copy SDK buffers so later captures cannot invalidate these pixels.
     intrinsics = color.profile.as_video_stream_profile().get_intrinsics()
+
+    # convert the SDK timestamp from milliseconds to seconds and retain raw depth units
     return Frame(
         bgr=np.asanyarray(color.get_data()).copy(),
         timestamp=color.get_timestamp() / 1000,
@@ -118,6 +122,7 @@ def orange_hammer_mask(frame: np.ndarray) -> np.ndarray:
 def get_bounding_box_distance(frame: Frame, bounding_box: tuple[int, int, int, int], mask: np.ndarray | None = None) -> float:
     '''Median axial depth in meters. Color boxes and masks require color-aligned Z16.'''
 
+    # verify that color box coordinates can index the depth array in this frame
     if frame.depth is None:
         raise ValueError('Depth data is required to measure distance')
     if frame.depth_scale is None or not np.isfinite(frame.depth_scale) or frame.depth_scale <= 0:

@@ -7,11 +7,13 @@ from realsense_init import camera_matrix_from_intrinsics, try_start_camera
 # --- RealSense calibration capture ---
 
 def main() -> int:
+    # check for a connected device before starting the streams
     device_count = len(rs.context().query_devices())
     if device_count == 0:
         print("No RealSense camera detected. Please connect a supported Intel RealSense device.")
         return 1
 
+    # start the pipeline and keep the profile selected by the camera
     pipeline = None
     try:
         pipeline, profile, settings = try_start_camera()
@@ -21,6 +23,7 @@ def main() -> int:
         color_intrinsics = color_stream.get_intrinsics()
         color_camera_matrix = camera_matrix_from_intrinsics(color_intrinsics)
 
+        # read the depth intrinsics separately since the two cameras have different optics
         depth_stream = profile.get_stream(rs.stream.depth).as_video_stream_profile()
         depth_intrinsics = depth_stream.get_intrinsics()
         depth_camera_matrix = camera_matrix_from_intrinsics(depth_intrinsics)
@@ -38,6 +41,7 @@ def main() -> int:
                 size=(intrinsics.width, intrinsics.height),
             )
 
+        # display the active settings and calibration values for both streams
         print(f"Using RealSense camera settings: {settings}")
         print("Color Intrinsic Camera Matrix:\n", color_camera_matrix)
         print("Color Distortion Coefficients:", color_intrinsics.coeffs)

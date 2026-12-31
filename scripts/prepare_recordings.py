@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def prepare(plan: Path, dataset: Path, every: int, max_frames: int) -> None:
     """Keep original RGB/depth pairs separate from the editable dataset."""
+    # load all requested recordings and their split assignments
     with plan.open(newline='') as file:
         rows = list(csv.DictReader(file))
 
@@ -21,6 +22,8 @@ def prepare(plan: Path, dataset: Path, every: int, max_frames: int) -> None:
     sources = set()
     recording_ids = set()
     clips = []
+
+    # resolve each DB3 file relative to the recording directory
     for row in rows:
         name = row['recording']
         source = recordings / name
@@ -41,12 +44,15 @@ def prepare(plan: Path, dataset: Path, every: int, max_frames: int) -> None:
         recording_ids.add(recording_id.casefold())
         clips.append((source, recording_id, row))
 
+        # check the partition and whether the recording contains the target
         if row['split'] not in ('train', 'val') or row['kind'] not in ('positive', 'negative'):
             raise ValueError(f'Invalid split or kind for {name}')
 
+    # ensure both training and validation have a recording with the target
     if {row['split'] for row in rows if row['kind'] == 'positive'} != {'train', 'val'}:
         raise ValueError('Assign a positive recording to each split')
 
+    # reserve separate locations for extracted pairs and editable training images
     frames = ROOT / 'image_processing/frames' / dataset.name
     if dataset.exists() or frames.exists():
         raise FileExistsError(f'Choose a fresh dataset name. Check {dataset} and {frames}')
@@ -65,6 +71,7 @@ def prepare(plan: Path, dataset: Path, every: int, max_frames: int) -> None:
             '--max-frames', str(max_frames),
         ], check=True)
 
+        # check that extraction produced RGB images before staging the recording
         rgb = sorted((out / 'rgb').glob('*.png'))
         if not rgb:
             raise ValueError(f'No matched frames in {source}')

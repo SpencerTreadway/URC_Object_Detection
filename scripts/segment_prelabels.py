@@ -22,11 +22,16 @@ from zero_shot_prelabel import to_yolo_line
 
 def choose_box(prompt, mask, quality, min_quality, min_iou):
     '''Keep the prompt when segmentation is unreliable. Bounds are half-open.'''
+
+    # keep the original box if the prompt produced no foreground
     if mask is None or not mask.any():
         return prompt, 'missing'
 
+    # convert the mask extent to exclusive right and bottom pixel bounds
     x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
     candidate = (x, y, x + w, y + h)
+
+    # check mask quality and agreement with the input box independently
     if quality < min_quality:
         return prompt, 'low_quality'
     if iou(prompt, candidate) < min_iou:
@@ -46,9 +51,13 @@ def predict_masks(model, image, prompts):
     '''Encode once per image. Empty prompts would trigger automatic segmentation.'''
     if not prompts:
         return {}
+
+    # send all box prompts together so the image is encoded once
     result = model.predict(image, bboxes=[list(box) for box in prompts], device='cpu', conf=0.0, verbose=False)[0]
     if result.masks is None:
         return {}
+
+    # verify the masks are on the original color pixel grid
     masks = result.masks.data.cpu().numpy().astype(bool, copy=False)
     if masks.shape[1:] != image.shape[:2]:
         raise ValueError('SAM mask resolution differs from the original image')
@@ -67,13 +76,18 @@ def save_image(path, image):
 # --- Export review candidates, leaving source predictions untouched ---
 
 def segment_frame(model, image, name, prompts, results, args):
+    # predict the masks before drawing any overlays on the image
     height, width = image.shape[:2]
     masks = predict_masks(model, image, prompts)
     lines, details = [], []
+
+    # associate each prompt with its own rectangle and mask decision
     for index, (prompt, result) in enumerate(zip(prompts, results, strict=True)):
         mask, quality = masks.get(index, (None, 0.0))
         box, flag = choose_box(prompt, mask, quality, args.min_quality, args.min_iou)
         path = ''
+
+        # save nonempty candidates as binary PNGs, including those flagged for review
         if mask is not None and mask.any():
             path = f'masks/{Path(name).stem}_{index:02}.png'
             save_image(args.output / path, mask.astype(np.uint8) * 255)
@@ -87,11 +101,14 @@ def segment_frame(model, image, name, prompts, results, args):
         )
         lines.append(to_yolo_line((*box, result['score']), (width, height)))
         details.append([name, index, path, quality, flag])
+
+        # draw the original box in orange and accepted mask bounds in green
         x1, y1, x2, y2 = prompt
         cv2.rectangle(image, (x1, y1), (x2 - 1, y2 - 1), (0, 145, 255), 2)
         if flag == 'segmented':
             cv2.rectangle(image, (left, top), (right - 1, bottom - 1), (0, 255, 0), 2)
 
+    # export the annotated preview separately from the normalized labels
     save_image(args.output / 'preview' / Path(name).with_suffix('.jpg'), image)
     (args.output / 'yolo' / Path(name).with_suffix('.txt')).write_text(''.join(line + '\n' for line in lines))
     return details
@@ -101,6 +118,8 @@ def segment(args):
 
     if args.output.exists():
         raise FileExistsError(f'Choose a fresh output directory: {args.output}')
+
+    # match prediction tasks to the staged dataset by filename
     with (args.dataset / 'recordings.csv').open(newline='') as file:
         splits = {row['image']: row['split'] for row in csv.DictReader(file)}
     tasks = json.loads((args.proposals / 'labelstudio_predictions.json').read_text())
@@ -108,6 +127,7 @@ def segment(args):
     if not tasks or len(set(names)) != len(tasks) or set(names) != splits.keys():
         raise ValueError('Expected one prediction task per manifest image')
 
+    # record the checkpoint identity and segmentation thresholds for this run
     digest = hashlib.sha256(args.model.read_bytes()).hexdigest()
     model = ultralytics.SAM(str(args.model))
     args.output.mkdir(parents=True)
@@ -119,29 +139,39 @@ def segment(args):
 
     rows, details = [], []
     for name, task in zip(names, tasks):
+        # load the original image before converting normalized boxes to pixels
         image = cv2.imread(str(args.dataset / 'images' / name))
         if image is None:
             raise ValueError(f'Cannot read {name}')
         height, width = image.shape[:2]
+
+        # read YOLO prompts and the corresponding Label Studio rectangles
         prompts = list(pixel_boxes(args.proposals / 'yolo' / Path(name).with_suffix('.txt'), width, height))
         predictions = task.get('predictions', [])
         results = predictions[0]['result'] if predictions else []
+
+        # reject mismatched exports before applying a mask to the wrong object
         if len(predictions) > 1 or len(prompts) != len(results) or 'annotations' in task:
             raise ValueError(f'Expected matching unreviewed predictions for {name}')
         if any(not check_prompt(box, result, width, height) for box, result in zip(prompts, results)):
             raise ValueError(f'YOLO and Label Studio prompts differ for {name}')
         if predictions:
             predictions[0]['model_version'] += f'+{args.model.stem}-{digest[:12]}'
+
+        # collect individual mask decisions and summarize them per image
         entries = segment_frame(model, image, name, prompts, results, args)
         details.extend(entries)
         flag = '+'.join(sorted({entry[-1] for entry in entries})) or 'no_prompt'
         rows.append(dict(image=name, split=splits[name], width=width, height=height, n_boxes=len(prompts), flag=flag))
 
+    # save updated rectangle proposals and the image-level review queue
     (args.output / 'labelstudio_predictions.json').write_text(json.dumps(tasks, indent=2))
     with (args.output / 'summary.csv').open('w', newline='') as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
+
+    # map each prompt to its candidate mask and acceptance decision
     with (args.output / 'masks.csv').open('w', newline='') as file:
         writer = csv.writer(file)
         writer.writerow(['image', 'prompt_index', 'mask', 'sam_quality', 'decision'])

@@ -79,12 +79,14 @@ def prepare_dataset(
     if not 0 < validation_fraction < 1:
         raise ValueError("--validation-fraction must be between 0 and 1")
 
+    # load the class names and map each exported image to its recording
     classes = read_classes(source_dir / 'classes.txt')
     with (source_dir / 'recordings.csv').open(newline='') as file:
         recordings = {}
         reader = csv.DictReader(file)
         assignments = {}
         for row in reader:
+            # check for duplicate filenames and missing recording IDs
             name = row['image']
             if name in recordings or not row['recording'].strip():
                 raise ValueError(f'Invalid or duplicate recording assignment for {name}')
@@ -97,6 +99,7 @@ def prepare_dataset(
                 if split not in ('train', 'val') or assignments.setdefault(recording, split) != split:
                     raise ValueError(f'Invalid or conflicting split for {recording}')
 
+    # group image and label pairs by source recording before deciding the split
     pairs = image_label_pairs(source_dir)
     groups = {}
     for image, label in pairs:
@@ -104,11 +107,13 @@ def prepare_dataset(
             raise ValueError(f'Missing recording for {image.name}')
         groups.setdefault(recordings[image.name], []).append((image, label))
 
+    # reserve at least one independent recording for validation
     if len(groups) < 2:
         raise ValueError('Validation requires at least two recordings')
 
     # Older manifests have no split column. Keep adjacent frames together in both modes.
     if assignments:
+        # use the declared assignments when the manifest includes a split column
         remaining = [name for name in groups if assignments[name] == 'train']
         validation_pairs = [pair for name in groups if assignments[name] == 'val' for pair in groups[name]]
         if not remaining or not validation_pairs:
@@ -120,6 +125,7 @@ def prepare_dataset(
         validation_pairs = []
         target = len(pairs) * validation_fraction
 
+        # keep one recording for training and stop when another group would worsen the fit
         while len(remaining) > 1:
             gap = target - len(validation_pairs)
             group = min(remaining, key=lambda name: abs(gap - len(groups[name])))
@@ -128,6 +134,7 @@ def prepare_dataset(
             validation_pairs.extend(groups[group])
             remaining.remove(group)
 
+    # collect all image and label pairs from the remaining training recordings
     training_pairs = [pair for name in remaining for pair in groups[name]]
     print(f'Train: {remaining} ({len(training_pairs)}), validation: {sorted(groups.keys() - set(remaining))} ({len(validation_pairs)})')
 
@@ -147,6 +154,7 @@ def prepare_dataset(
                 raise FileNotFoundError(yaml_path)
             return yaml_path
 
+    # stage each image alongside its corresponding label in the selected partition
     for split, split_pairs in splits:
         for image_path, label_path in split_pairs:
             link_or_copy(image_path, output_dir / split / "images" / image_path.name)
@@ -206,6 +214,7 @@ def main() -> None:
     # Dataset preparation and split tests can run without the model stack.
     from ultralytics import YOLO
 
+    # prepare the split and pass its dataset configuration to YOLO
     prepared_dir = args.prepared_dataset or args.dataset / "yolo_by_recording"
     data_yaml = prepare_dataset(
         args.dataset,

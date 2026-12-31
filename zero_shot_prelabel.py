@@ -158,6 +158,8 @@ def to_labelstudio_task(
 ) -> dict[str, Any]:
     w, h = size
     results = []
+
+    # convert each pixel rectangle to percentages of the original image dimensions
     for (x1, y1, x2, y2, score) in dets:
         # Convert the detection coordinates to percentages relative to the image size for Label Studio.
         results.append({
@@ -214,10 +216,12 @@ def staged_manifest(dataset: Path) -> dict[str, dict[str, str]]:
     if not plan.is_file():
         return {}
 
+    # collect the recording IDs used to prefix the staged image filenames
     frames = Path(__file__).resolve().parent / 'image_processing/frames' / dataset.name
     with plan.open(newline='') as file:
         recordings = {row['recording'] for row in csv.DictReader(file)}
 
+    # restore the source frame and timestamp for each prefixed image
     manifest = {}
     for recording in recordings:
         for rgb, row in load_manifest(frames / recording / 'manifest.csv').items():
@@ -282,10 +286,12 @@ def main() -> int:
     if args.limit < 0:
         ap.error("--limit cannot be negative")
 
+    # place target prompts first so their indices can be separated from distractors
     positives = args.prompt or DEFAULT_POSITIVE
     distractors = args.distractor if args.distractor is not None else DEFAULT_DISTRACTORS
     queries = positives + distractors
 
+    # sort image paths before applying the optional frame limit
     img_dir = args.images.expanduser()
     if not img_dir.is_dir():
         ap.error(f"not a folder: {img_dir}")
@@ -299,6 +305,7 @@ def main() -> int:
     for sub in ("yolo", "preview"):
         (out / sub).mkdir(parents=True, exist_ok=True)
 
+    # look for an extraction manifest first, then try the staged recording layout
     manifest_path = (
         args.manifest.expanduser()
         if args.manifest is not None

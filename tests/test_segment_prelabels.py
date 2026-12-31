@@ -14,12 +14,14 @@ from scripts.review_prelabels import pixel_boxes
 
 class SegmentationTests(unittest.TestCase):
     def setUp(self):
+        # place the foreground against the bottom and right image edges
         self.image = np.zeros((12, 20, 3), np.uint8)
         self.mask = np.zeros((12, 20), bool)
         self.mask[3:12, 13:20] = True
         self.prompt = (12, 2, 20, 12)
 
     def test_prompt_order_and_size(self):
+        # allow export rounding while rejecting a different rectangle or image size
         result = dict(original_width=20, original_height=12, value=dict(x=60, y=16.67, width=40, height=83.33))
         self.assertTrue(check_prompt(self.prompt, result, 20, 12))
         self.assertFalse(check_prompt((0, 0, 8, 10), result, 20, 12))
@@ -31,6 +33,7 @@ class SegmentationTests(unittest.TestCase):
         self.assertEqual(flag, 'segmented')
 
     def test_unreliable_masks_preserve_proposals(self):
+        # verify each rejection reason preserves the original proposal
         cases = [
             (None, 0, 'missing'),
             (np.zeros_like(self.mask), 1, 'missing'),
@@ -50,11 +53,14 @@ class SegmentationTests(unittest.TestCase):
             for folder in ('masks', 'preview', 'yolo'):
                 (output / folder).mkdir()
             args = SimpleNamespace(output=output, min_quality=0.75, min_iou=0.5)
+
+            # simulate SAM returning only the second of two prompted masks
             prompts = [(0, 0, 5, 5), self.prompt]
             results = [dict(value={}, score=0.4), dict(value={}, score=0.8)]
             with patch('scripts.segment_prelabels.predict_masks', return_value={1: (self.mask, 0.9)}):
                 rows = segment_frame(None, self.image, 'frame.png', prompts, results, args)
 
+            # check the mask, rectangle and label still refer to the same prompt
             self.assertEqual([row[-1] for row in rows], ['missing', 'segmented'])
             self.assertEqual(results[1]['value']['x'], 65)
             self.assertEqual(results[1]['score'], 0.8)

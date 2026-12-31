@@ -17,6 +17,7 @@ from realsense_init import get_bounding_box_distance, read_realsense_frame
 
 class AcquisitionTests(unittest.TestCase):
     def test_color_capture(self):
+        # simulate a successful capture followed by a failed read
         camera = Mock()
         image = np.zeros((2, 3, 3), dtype=np.uint8)
         camera.read.side_effect = [(True, image), (False, None)]
@@ -30,6 +31,7 @@ class AcquisitionTests(unittest.TestCase):
             read_frame(camera)
 
     def test_realsense_units_alignment_and_buffer_lifetime(self):
+        # provide known depth units, timestamps and calibration without camera hardware
         pipeline, alignment = Mock(), Mock()
         frames = alignment.process.return_value
         color = frames.get_color_frame.return_value
@@ -42,6 +44,7 @@ class AcquisitionTests(unittest.TestCase):
         depth.get_data.return_value = np.array([[0, 1000, 1000], [1000, 1000, 5000]], dtype=np.uint16)
         depth.get_units.return_value = 0.001
 
+        # check that alignment runs before the frame metadata is converted
         frame = read_realsense_frame(pipeline, alignment, timeout_ms=500)
         pipeline.wait_for_frames.assert_called_once_with(500)
         alignment.process.assert_called_once_with(pipeline.wait_for_frames.return_value)
@@ -55,6 +58,7 @@ class AcquisitionTests(unittest.TestCase):
         self.assertTrue(frame.bgr.all())
         self.assertEqual(get_bounding_box_distance(frame, (0, 0, 3, 2)), 1.0)
 
+        # restrict the distance measurement to one foreground pixel
         mask = np.zeros((2, 3), dtype=bool)
         mask[1, 2] = True
         self.assertEqual(get_bounding_box_distance(frame, (1, 0, 3, 2), mask), 5.0)
@@ -62,6 +66,7 @@ class AcquisitionTests(unittest.TestCase):
             get_bounding_box_distance(frame, (0, 0, 2, 2), mask)
 
     def test_color_intrinsics_survive_missing_depth(self):
+        # simulate a color frame arriving without its paired depth image
         pipeline = Mock()
         frames = pipeline.wait_for_frames.return_value
         frames.get_depth_frame.return_value = None
@@ -90,6 +95,7 @@ class AcquisitionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_bounding_box_distance(frame, box)
 
+        # alignment alone cannot convert raw sensor units to meters
         frame.aligned = True
         frame.depth_scale = None
         with self.assertRaises(ValueError):
@@ -99,6 +105,7 @@ class AcquisitionTests(unittest.TestCase):
 
 class DetectorTests(unittest.TestCase):
     def test_camera_axes(self):
+        # a marker above the camera has negative y and positive elevation
         marker = describe_pose(3, np.array([1, -1, 1]))
         self.assertIsInstance(marker, MarkerObservation)
         self.assertAlmostEqual(marker.distance, 3 ** 0.5)
@@ -113,6 +120,7 @@ class DetectorTests(unittest.TestCase):
         matrix = np.array([[500., 0, 160], [0, 500., 120], [0, 0, 1]])
         frame = Frame(image.copy(), 0.0, camera_matrix=matrix)
 
+        # use the supplied calibration to recover the synthetic marker distance
         detector = MarkerDetector(DetectorConfig(calibration_file='unused.npz'))
         with patch('cv2.imshow', side_effect=AssertionError('Unexpected preview')):
             marker, = detector.detect(frame)
@@ -125,6 +133,7 @@ class DetectorTests(unittest.TestCase):
     def test_yolo_uses_color_pixels(self, model):
         from object_detection_camera import ObjectDetector
 
+        # supply fractional box edges to check outward rounding during conversion
         result = Mock()
         result.names = {0: 'Hammer'}
         result.boxes.cpu.return_value.numpy.return_value = SimpleNamespace(

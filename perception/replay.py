@@ -24,6 +24,7 @@ class RecordedFrame(Frame):
 
     @property
     def delta_ms(self) -> float:
+        # subtract the original nanosecond timestamps before converting to milliseconds
         return (self.color_timestamp_ns - self.depth_timestamp_ns) / 1e6
 
     def depth_meters(self) -> np.ndarray:
@@ -35,14 +36,18 @@ class RecordedFrame(Frame):
 # --- Manifest playback ---
 
 def _read_image(path: Path, index: int, profile: dict, depth: bool) -> np.ndarray:
+    # get the expected array shape and pixel type from the stream profile
     size = (profile['height'], profile['width'])
     shape = size if depth else (*size, 3)
     dtype = np.uint16 if depth else np.uint8
+
+    # preserve the original 16-bit depth samples during decoding
     try:
         image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED if depth else cv2.IMREAD_COLOR)
     except cv2.error as error:
         raise ValueError(f'Frame {index}: cannot decode {path}') from error
 
+    # report the frame number and filename when an extracted image is unusable
     if image is None:
         raise ValueError(f'Frame {index}: missing or unreadable image {path}')
     if image.shape != shape or image.dtype != dtype:
@@ -51,18 +56,25 @@ def _read_image(path: Path, index: int, profile: dict, depth: bool) -> np.ndarra
 
 def replay(session: Path, *, realtime: bool = False, indices: set[int] | None = None) -> Iterator[RecordedFrame]:
     '''Advance once per next() call, optionally pacing delivery by color time.'''
+
+    # load color calibration and the recorded meters per depth unit once per session
     info = json.loads((session / 'intrinsics.json').read_text())
     color = info['color']
     scale = info['depth_scale_m_per_unit']
     if scale is not None and (not np.isfinite(scale) or scale <= 0):
         raise ValueError(f'Invalid depth scale in {session}/intrinsics.json')
 
+    # follow the original manifest order on every pass
     with (session / 'manifest.csv').open(newline='') as manifest:
         start_ns = None
         for row in csv.DictReader(manifest):
             index = int(row['index'])
+
+            # skip unrequested rows before decoding either image
             if indices is not None and index not in indices:
                 continue
+
+            # retain exact source times and expose color time in seconds to the detectors
             color_ns = int(row['color_timestamp_ns'])
             frame = RecordedFrame(
                 index=index,
@@ -74,6 +86,8 @@ def replay(session: Path, *, realtime: bool = False, indices: set[int] | None = 
                 camera_matrix=np.array(color['camera_matrix']).reshape(3, 3),
                 dist_coeffs=np.array(color['distortion_coefficients']),
                 depth_scale=scale,
+
+                # the manifest points to raw depth even when aligned copies exist
                 aligned=False,
             )
 
