@@ -1,0 +1,20 @@
+# Python cache files
+__pycache__/
+# VS Code settings
+.vscode/
+# macOS system files
+.DS_Store
+**/.DS_Store
+
+# Regenerated split images, labels, caches and machine-specific data.yaml
+/datasets/*/yolo_by_recording/
+
+# Local segmentation checkpoint and regenerable previews
+/pretrained_models/mobile_sam.pt
+/image_processing/prelabels/*/segmented/
+
+experimentation.ipynb
+
+# Rebuild the YOLO directories from the tracked experiment manifests
+/datasets/*/experiments/*/prepared/
+/datasets/*/experiments/*/quality.csv

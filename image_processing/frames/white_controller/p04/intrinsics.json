@@ -1,0 +1,104 @@
+{
+  "source_recording": "p04.db3",
+  "depth_registered_to_color": false,
+  "depth_encoding": "16-bit PNG in recorded sensor units",
+  "depth_scale_m_per_unit": 0.001,
+  "color": {
+    "timestamp_ns": 250,
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "distortion_coefficients": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "camera_matrix": [
+      615.664794921875,
+      0.0,
+      300.7881164550781,
+      0.0,
+      615.509033203125,
+      255.1344451904297,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "rectification_matrix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "projection_matrix": [
+      615.664794921875,
+      0.0,
+      300.7881164550781,
+      0.0,
+      0.0,
+      615.509033203125,
+      255.1344451904297,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ]
+  },
+  "depth": {
+    "timestamp_ns": 286125,
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "distortion_coefficients": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "camera_matrix": [
+      601.2046508789062,
+      0.0,
+      314.7303771972656,
+      0.0,
+      601.2046508789062,
+      252.45870971679688,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "rectification_matrix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "projection_matrix": [
+      601.2046508789062,
+      0.0,
+      314.7303771972656,
+      0.0,
+      0.0,
+      601.2046508789062,
+      252.45870971679688,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ]
+  }
+}

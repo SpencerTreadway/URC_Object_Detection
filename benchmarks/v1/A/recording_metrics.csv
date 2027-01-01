@@ -1,0 +1,2 @@
+session,frames,positives,backgrounds,tp,fp,fn,precision,recall,alerts,alert_rate
+s01_studiolight_table,513,311,202,289,45,22,0.8652694610778443,0.9292604501607717,36,0.1782178217821782

@@ -1,0 +1,50 @@
+{
+  "benchmarks/v1/A/best.pt": {
+    "original": "runs/detect/hammer_A/weights/best.pt",
+    "sha256": "19ee92908a59f9d20311567b8e92a6273abea35ebc31add5792917b65eac5e9f"
+  },
+  "benchmarks/v1/A/args.yaml": {
+    "original": "runs/detect/hammer_A/args.yaml",
+    "sha256": "bb5e3e0e112a73314b7aea89f06cd197565671360571ad419959faeaa8f991c8"
+  },
+  "benchmarks/v1/A/results.csv": {
+    "original": "runs/detect/hammer_A/results.csv",
+    "sha256": "f326e553fcfd284e1ba2fba098d3e8e2dff8fcc935204aec7cb866d3e10e5fae"
+  },
+  "benchmarks/v1/B/best.pt": {
+    "original": "runs/detect/hammer_B/weights/best.pt",
+    "sha256": "9529c8d732feb47c45b62d6b0757797ba427627f636fd57386d490cf6bb12f23"
+  },
+  "benchmarks/v1/B/args.yaml": {
+    "original": "runs/detect/hammer_B/args.yaml",
+    "sha256": "cd5e1a28317561eea44205adc42bf5e9700d797478c4ce17ab3012538548db0e"
+  },
+  "benchmarks/v1/B/results.csv": {
+    "original": "runs/detect/hammer_B/results.csv",
+    "sha256": "a90c0582ab54a0e1845d211bcc5019ec88b270c3171421ab361ac5e3fd44accc"
+  },
+  "benchmarks/v1/orange_hammer/best.pt": {
+    "original": "runs/detect/orange_hammer/weights/best.pt",
+    "sha256": "44879a564b320a7691574f12290b32c254d0e9a91c865e46857e81f88d1ce57f"
+  },
+  "benchmarks/v1/orange_hammer/args.yaml": {
+    "original": "runs/detect/orange_hammer/args.yaml",
+    "sha256": "fbe8f06616984a4fdc1603513476c502f5c91044c6a1f137ef5dc1afc891978b"
+  },
+  "benchmarks/v1/orange_hammer/results.csv": {
+    "original": "runs/detect/orange_hammer/results.csv",
+    "sha256": "d083f242a7ed6fd1d3fd19ae11316b7cf9619dfaabd62750dc20699bd806b5de"
+  },
+  "benchmarks/v1/controller/best.pt": {
+    "original": "runs/detect/white_controller/weights/best.pt",
+    "sha256": "e19ffc954f389d53ff0d1bc833dcf8bad6b50a069c80c2de66b7f2639c64d39e"
+  },
+  "benchmarks/v1/controller/args.yaml": {
+    "original": "runs/detect/white_controller/args.yaml",
+    "sha256": "25f72e592cc7b5aa1fe6bbdd77007a557c3dd2a4d1e2b884b9d6cfea96dfb77d"
+  },
+  "benchmarks/v1/controller/results.csv": {
+    "original": "runs/detect/white_controller/results.csv",
+    "sha256": "c684741ce6688b0a4cb81e6a609fdd9df20473ee085b0349284dc96b4c5d1de8"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "checkpoint": "runs/detect/white_controller/weights/best.pt",
+  "sha256": "e19ffc954f389d53ff0d1bc833dcf8bad6b50a069c80c2de66b7f2639c64d39e",
+  "manifest": "datasets/white_controller/experiments/planned/manifest.csv",
+  "manifest_sha256": "5f0abd5f1ed01a3a990c58b0ef2f9fb071ba6a7540cbb9e289521d67d4521bcd",
+  "labels_sha256": "c190ac3762ff7294804fa2d538edc25f99ca3b3e745837b691d187520b844ad1",
+  "confidence": 0.5,
+  "size": 640,
+  "warmup": 10,
+  "torch": "2.15.0",
+  "ultralytics": "8.4.211",
+  "platform": "macOS-26.6.2-arm64-arm-64bit"
+}
