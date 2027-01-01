@@ -379,13 +379,16 @@ def write_intrinsics(
 
 # parse command-line arguments and validate them, returning the parsed arguments as an argparse.Namespace object.
 def parse_args() -> argparse.Namespace:
-    # create an ArgumentParser instance with a description of the script's functionality.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recording", type=Path, help="ROS 2 SQLite bag (.db3)")
     parser.add_argument("out_dir", type=Path)
+
+    # save registered depth separately so the raw sensor samples remain available
     parser.add_argument('--align-depth', action='store_true', help='Also save registered color-grid depth in aligned_depth/')
     parser.add_argument("--every", type=int, default=1, help="save every Nth matched pair")
     parser.add_argument("--max-frames", type=int, default=0, help="0 means no limit")
+
+    # bound the time difference independently of spatial registration
     parser.add_argument(
         "--max-time-delta-ms",
         type=float,

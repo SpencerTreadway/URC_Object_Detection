@@ -6,6 +6,7 @@ from scripts.benchmark_detection import classify, latency, summarize
 
 class DetectionBenchmarkTests(unittest.TestCase):
     def test_outcomes(self):
+        # distinguish a missing prediction from a prediction with insufficient overlap
         target = (0, 0, 10, 10)
         self.assertEqual(classify([target], [(0, 0, 5, 10)]), ('localized', 0.5))
         self.assertEqual(classify([target], [(0, 0, 4, 10)]), ('poor_overlap', 0.4))

@@ -32,7 +32,6 @@ def create_detector(dictionary_name: str, *, refine_corners: bool = False):
         # get dictionary ID from the cv2.aruco module using the provided dictionary name
         dictionary_id = getattr(cv2.aruco, dictionary_name)
     except AttributeError as error:
-        # raise a ValueError if the dictionary name is not found in cv2.aruco
         raise ValueError(f"Unknown ArUco dictionary: {dictionary_name}") from error
 
     # create the dictionary and detector parameters
@@ -42,6 +41,8 @@ def create_detector(dictionary_name: str, *, refine_corners: bool = False):
         if hasattr(cv2.aruco, 'DetectorParameters')
         else cv2.aruco.DetectorParameters_create()
     )
+
+    # enable subpixel refinement for keyboard tags while preserving general detector defaults
     if refine_corners:
         parameters.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
 
@@ -53,13 +54,11 @@ def create_detector(dictionary_name: str, *, refine_corners: bool = False):
 def detect_markers(frame, detector):
     '''Return marker corners, IDs, and rejected candidates for one frame.'''
 
-    # if the detector is a tuple (dictionary, parameters), use cv2.aruco.detectMarkers
+    # older OpenCV versions pass the dictionary and parameters on each call
     if isinstance(detector, tuple):
-        # unpack the dictionary and parameters from the detector tuple
         dictionary, parameters = detector
-        # use cv2.aruco.detectMarkers to detect markers in the frame
         return cv2.aruco.detectMarkers(frame, dictionary, parameters=parameters)
-    # if the detector is an ArUcoDetector object, use its detectMarkers method
+
     return detector.detectMarkers(frame)
 
 def draw_marker_corners(frame: np.ndarray, corners) -> None:
@@ -156,6 +155,8 @@ class MarkerDetector:
         # Frame intrinsics already match this image and its distortion model.
         if frame.camera_matrix is not None:
             return frame.camera_matrix, frame.dist_coeffs
+
+        # use approximate intrinsics only when the caller has disabled file calibration
         if not self.config.calibration_file:
             warnings.warn('Approximate calibration gives unreliable distances', stacklevel=2)
             return approximate_camera_matrix(frame.bgr), None

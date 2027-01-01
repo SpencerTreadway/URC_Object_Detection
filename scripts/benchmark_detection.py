@@ -25,9 +25,11 @@ from scripts.review_prelabels import pixel_boxes
 
 def classify(labels, predictions):
     '''Count at most one match per frame and charge extra boxes as false positives.'''
+
     if len(labels) > 1:
         raise ValueError('Expected reviewed single-instance labels')
 
+    # use the best overlap for the one possible match in a reviewed frame
     overlap = max((iou(labels[0], box) for box in predictions), default=0.0) if labels else 0.0
     if not labels:
         return ('false_alarm' if predictions else 'quiet'), overlap
@@ -37,11 +39,14 @@ def classify(labels, predictions):
 
 def summarize(rows):
     '''Separate box precision and recall from alerts per labeled background frame.'''
+
     tp = sum(r['outcome'] == 'localized' for r in rows)
     positives = sum(r['positive'] for r in rows)
     boxes = sum(r['detections'] for r in rows)
     alarms = sum(r['outcome'] == 'false_alarm' for r in rows)
     negatives = len(rows) - positives
+
+    # count duplicate boxes against precision but charge at most one alert per background frame
     return dict(
         frames=len(rows), positives=positives, backgrounds=negatives,
         tp=tp, fp=boxes - tp, fn=positives - tp,
@@ -50,6 +55,7 @@ def summarize(rows):
     )
 
 def write_csv(path, rows):
+    # create each report once so a rerun cannot overwrite earlier measurements
     with path.open('x', newline='') as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys(), lineterminator='\n')
         writer.writeheader()
@@ -58,12 +64,14 @@ def write_csv(path, rows):
 # --- Timing and representative failures ---
 
 def synchronize(device):
+    # wait for queued GPU work before reading the wall clock
     if device == 'mps':
         import torch
         torch.mps.synchronize()
 
 def latency(samples):
     '''Measure single-frame wall time, including transfers and result conversion.'''
+
     total = np.array([sample['total_ms'] for sample in samples])
     median, p95, p99 = np.percentile(total, [50, 95, 99])
     result = dict(samples=len(total), mean_ms=total.mean(), median_ms=median,
@@ -76,11 +84,14 @@ def latency(samples):
 
 def gallery(folder, failures):
     '''Sample across the recording so adjacent frames do not dominate each sheet.'''
+
     for kind, cases in failures.items():
         tiles = []
         for i in np.linspace(0, len(cases) - 1, min(8, len(cases)), dtype=int):
             path, labels, predictions, index = cases[i]
             image = cv2.imread(str(path))
+
+            # draw reviewed boxes in green and model predictions in magenta
             for boxes, color in [(labels, (60, 240, 60)), (predictions, (255, 60, 240))]:
                 for x, y, right, bottom in boxes:
                     cv2.rectangle(image, (x, y), (right - 1, bottom - 1), color, 5)
@@ -96,6 +107,8 @@ def gallery(folder, failures):
         sheet = np.vstack([np.hstack(tiles[j:j+2]) for j in range(0, len(tiles), 2)])
         if not cv2.imwrite(str(folder / f'{kind}.jpg'), sheet):
             raise OSError(f'Could not write {kind} gallery')
+
+# --- Validation and reporting ---
 
 def benchmark(args):
     import torch
@@ -141,13 +154,17 @@ def benchmark(args):
         detector = ObjectDetector(str(args.model), confidence=0.5, image_size=640, device=device)
         if len(detector.model.names) != 1:
             raise ValueError('Expected one detector class')
+
         for index, row in enumerate(validation):
             path = prepared / 'val' / row['image_path']
             frame = Frame(cv2.imread(str(path)), int(row['timestamp']) / 1e9)
+
+            # warm up each backend on the first validation image before timing it
             if index == 0:
                 for _ in range(10):
                     detector.detect(frame)
 
+            # include output conversion and wait for the current prediction to finish
             synchronize(device)
             start = time.perf_counter_ns()
             predictions = detector.detect(frame)
@@ -159,6 +176,8 @@ def benchmark(args):
             # use CPU predictions for a consistent accuracy comparison across checkpoints
             if device != 'cpu':
                 continue
+
+            # convert YOLO labels to the same pixel coordinates as the detector output
             labels = list(pixel_boxes(prepared / 'val' / row['label_path'], *frame.bgr.shape[1::-1]))
             boxes = [d.bounding_box for d in predictions]
             outcome, overlap = classify(labels, boxes)
@@ -166,11 +185,16 @@ def benchmark(args):
                           detections=len(boxes), best_iou=overlap, outcome=outcome)
             records.append(record)
             groups[row['session']].append(record)
+
+            # collect failure examples while retaining every frame in the metrics
             if outcome not in ('localized', 'quiet'):
                 failures[outcome].append((path, labels, boxes, row['frame_index']))
+
+        # summarize only the samples from the current backend
         timings.append(dict(device=device, **latency(samples[-len(validation):])))
         print(timings[-1], flush=True)
 
+    # keep individual observations alongside the per-device and per-recording summaries
     write_csv(output / 'timings.csv', samples)
     write_csv(output / 'latency.csv', timings)
     write_csv(output / 'frames.csv', records)
@@ -184,6 +208,8 @@ def benchmark(args):
                         project=str(output.resolve()), name='validation')
     (output / 'metrics.json').write_text(json.dumps(metrics.results_dict, indent=2, default=float))
 
+# --- Command-line options ---
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
@@ -191,6 +217,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--devices', nargs='+', default=['cpu', 'mps'], choices=['cpu', 'mps'])
     args = parser.parse_args()
+
+    # accuracy uses CPU predictions and each device contributes one timing series
     if 'cpu' not in args.devices or len(set(args.devices)) != len(args.devices):
         parser.error('Include cpu for accuracy and specify each device once')
     benchmark(args)

@@ -37,15 +37,21 @@ def evaluate(manifest: Path, model: Path, output: Path, confidence: float) -> Co
     for row in rows:
         if row['split'] != 'val':
             continue
+
+        # resolve validation paths only after excluding training and reserved rows
         image_path = folder / row['image_path']
         image = cv2.imread(str(image_path))
         if image is None:
             raise ValueError(f'Cannot read {image_path}')
+
+        # convert normalized labels to pixels using width first, then height
         labels = list(pixel_boxes(folder / row['label_path'], image.shape[1], image.shape[0]))
 
         # run the same detection component used for live camera frames
         frame = Frame(image, timestamp=int(row['timestamp']) / 1e9)
         detections = detector.detect(frame)
+
+        # score each frame using the best overlap across all label and detection pairs
         overlap = max((iou(d.bounding_box, box) for d in detections for box in labels), default=0.0)
 
         # measure whether at least one target was localized in each positive frame
@@ -62,6 +68,8 @@ def evaluate(manifest: Path, model: Path, output: Path, confidence: float) -> Co
         writer.writerow(['session', 'image', 'confidence_threshold', 'labels', 'detections', 'best_iou', 'outcome'])
         writer.writerows(results)
     return counts
+
+# --- Command-line options ---
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

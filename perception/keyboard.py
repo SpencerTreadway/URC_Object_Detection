@@ -17,7 +17,8 @@ from numpy.typing import NDArray
 from perception.aruco import MARKER_SIZES_M, create_detector, detect_markers
 from perception.types import Frame
 
-# Named types document array contents and distinguish pixels from metric points.
+# --- Keyboard coordinates and key layout ---
+
 Point2D = tuple[float, float]
 Point3D = tuple[float, float, float]
 FloatArray = NDArray[np.float64]
@@ -59,6 +60,7 @@ def _template_keys() -> dict[str, Point3D]:
             keys[name] = (x + width * pitch / 2, y, 0.0)
             x += width * pitch
 
+    # accumulate key widths in pitch units so wide keys shift the rest of their row
     row(["`", *"1234567890", "-", "=", "BACKSPACE"], [1] * 13 + [2], 0.035)
     row(["TAB", *"QWERTYUIOP", "[", "]", "\\"], [1.5] + [1] * 12 + [1.5], 0.054)
     row(
@@ -74,9 +76,13 @@ def _template_keys() -> dict[str, Point3D]:
         [1.25] * 3 + [6.25] + [1.25] * 4,
         0.111,
     )
+
+    # leave half a pitch between each group of four function keys
     keys["ESC"] = (left + pitch / 2, 0.010, 0.0)
     for i in range(12):
         keys[f"F{i+1}"] = (left + (2.5 + i + (i // 4) * 0.5) * pitch, 0.010, 0.0)
+
+    # place the navigation and arrow clusters independently of the typing rows
     for names, y in [
         (["PRINTSCREEN", "SCROLLLOCK", "PAUSE"], 0.010),
         (["INSERT", "HOME", "PAGEUP"], 0.035),
@@ -91,6 +97,8 @@ def _template_keys() -> dict[str, Point3D]:
 
 KEY_LOCATIONS_M = _template_keys()
 
+
+# --- Marker geometry and detector configuration ---
 
 @dataclass(frozen=True)
 class TagSpec:
@@ -111,11 +119,15 @@ class TagSpec:
         Start with TL, TR, BR, BL in the marker's unrotated frame, then apply
         its configured in-plane rotation and translate to its mounting position.
         """
+
+        # preserve the corner order returned by ArUco when building the square
         half = self.size_m / 2
         points = np.array(
             [[-half, -half, 0], [half, -half, 0], [half, half, 0], [-half, half, 0]],
             dtype=np.float64,
         )
+
+        # positive angles turn clockwise because the keyboard y-axis points down
         angle = np.deg2rad(self.rotation_deg)
         rotation = np.array(
             [
@@ -161,6 +173,8 @@ class KeyboardConfig:
     agreement_proportion: float = AGREEMENT_PROPORTION
     geometry_calibrated: bool = False
 
+
+# --- Keyboard observations ---
 
 @dataclass
 class DetectionResult:
@@ -236,6 +250,7 @@ class KeyboardDetector:
         elif dist_coeffs is not None:
             raise ValueError('Distortion coefficients require a camera matrix')
 
+        # each decoded ID must identify a single mount in the fallback order
         cfg = self.config
         if (
             not cfg.tags
@@ -247,6 +262,8 @@ class KeyboardDetector:
             0 < cfg.agreement_proportion < 1 and cfg.width_m > 0 and cfg.height_m > 0
         ):
             raise ValueError("Invalid dimensions or agreement proportion")
+
+        # check the configured mounts against the 50 IDs in the selected dictionary
         for tag in cfg.tags:
             if (
                 not 0 <= tag.tag_id < 50
@@ -256,6 +273,8 @@ class KeyboardDetector:
                 or not np.isfinite(tag.corners()).all()
             ):
                 raise ValueError("Invalid tag geometry or DICT_4X4_50 ID")
+
+        # validate all key centers before projecting any requested subset
         if not cfg.key_locations_m:
             raise ValueError("Key map must not be empty")
         for point in cfg.key_locations_m.values():
@@ -278,6 +297,8 @@ class KeyboardDetector:
     @staticmethod
     def _transform(points: FloatArray, pose: Pose) -> FloatArray:
         """Apply a keyboard-to-camera rigid pose to an N-by-3 point array."""
+
+        # transpose the rotation because each row stores one XYZ point
         rvec, tvec = pose
         return np.asarray(points) @ cv2.Rodrigues(rvec)[0].T + tvec.reshape(3)
 
@@ -290,9 +311,13 @@ class KeyboardDetector:
         corners / physical keyboard diagonal. This checks rotation AND position.
         'Closest pair' means closest pose predictions, not adjacent physical tags.
         """
+
+        # keep configuration order so exact ties follow the fallback priority
         ids = [tag.tag_id for tag in self.config.tags if tag.tag_id in poses]
         transformed = {i: self._transform(self.probes, poses[i]) for i in ids}
         diagonal = np.hypot(self.config.width_m, self.config.height_m)
+
+        # use the largest corner displacement to catch rotation about a stationary tag
         distances = {
             (a, b): float(
                 np.linalg.norm(transformed[a] - transformed[b], axis=1).max() / diagonal
@@ -308,6 +333,8 @@ class KeyboardDetector:
                 errors = [distances[pair] for pair in combinations(group, 2)]
                 if max(errors) <= self.config.agreement_proportion:
                     groups.append((float(np.mean(errors)), group))
+
+            # stop at the largest valid group size and break ties by mean pair error
             if groups:
                 return min(groups, key=lambda item: item[0])[1], "consensus"
 
@@ -333,10 +360,12 @@ class KeyboardDetector:
                 calibration = _calibration(image.camera_matrix, image.dist_coeffs)
             image = image.bgr
 
+        # resolve key names before running marker detection
         if key is not None:
             key = key.upper()
             if key not in self.config.key_locations_m:
                 raise KeyError(f"Unknown key: {key}")
+
         if (
             not isinstance(image, np.ndarray)
             or image.dtype != np.uint8
@@ -347,6 +376,7 @@ class KeyboardDetector:
         if calibration is None:
             raise ValueError('Provide a camera matrix on the Frame or KeyboardDetector')
 
+        # preserve grayscale inputs and convert only the BGR image from a color frame
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
         corners, ids, _ = detect_markers(gray, self.detector)
         return self._from_markers(corners, ids, key, calibration=calibration)
@@ -391,6 +421,8 @@ class KeyboardDetector:
 
         if any(detected_ids.count(i) > 1 for i in visible):
             return failure("Duplicate configured tag ID; correspondence is ambiguous")
+
+        # reshape each observation to four pixel pairs in decoded corner order
         observed = {
             i: np.asarray(c, dtype=np.float64).reshape(4, 2)
             for i, c in zip(detected_ids, corners)
@@ -410,6 +442,8 @@ class KeyboardDetector:
                     dist_coeffs,
                     flags=cv2.SOLVEPNP_ITERATIVE,
                 )
+
+                # require the entire keyboard face to lie in front of the camera
                 if ok and np.isfinite(rvec).all() and np.isfinite(tvec).all():
                     pose = (rvec, tvec)
                     if (self._transform(self.probes, pose)[:, 2] > 0).all():
@@ -419,6 +453,7 @@ class KeyboardDetector:
         if not poses:
             return failure("No configured tag has a usable pose")
 
+        # stack model and image corners in the same tag order for the joint fit
         selected, selection = self._select_consensus(poses)
         object_points = np.concatenate(
             [t.corners() for i in selected for t in self.config.tags if t.tag_id == i]
@@ -452,6 +487,8 @@ class KeyboardDetector:
         pixels = cv2.projectPoints(
             points, rvec, tvec, camera_matrix, dist_coeffs
         )[0].reshape(-1, 2)
+
+        # measure RMS pixel error on the selected tag corners only
         reprojected = cv2.projectPoints(
             object_points, rvec, tvec, camera_matrix, dist_coeffs
         )[0].reshape(-1, 2)
@@ -461,6 +498,8 @@ class KeyboardDetector:
         transform = np.eye(4)
         transform[:3, :3] = cv2.Rodrigues(rvec)[0]
         transform[:3, 3] = tvec.reshape(3)
+
+        # pair each projected pixel with its camera coordinates in meters
         locations: dict[str, KeyLocation] = {
             name: {
                 "pixel_xy": (float(pixel[0]), float(pixel[1])),
@@ -468,6 +507,7 @@ class KeyboardDetector:
             }
             for name, pixel, xyz in zip(names, pixels, camera_points)
         }
+
         return DetectionResult(
             True,
             locations,

@@ -249,6 +249,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("images", type=Path, help="RGB image folder, e.g. frames/orange_hammer/table_01/rgb")
     ap.add_argument("out_dir", type=Path, help="pre-label output folder")
+
+    # separate target descriptions from competing distractor prompts
     ap.add_argument("--prompt", action="append",
                     help="text describing the target object; repeat for synonyms "
                          f"(default: {DEFAULT_POSITIVE[0]!r})")
@@ -257,10 +259,14 @@ def main() -> int:
                          "(default: screwdriver, ruler, laptop, table)")
     ap.add_argument("--model", default="google/owlv2-base-patch16-ensemble")
     ap.add_argument("--device", choices=("auto", "cpu", "mps", "cuda"), default="auto")
+
+    # filter proposals and flag uncertain images for manual review
     ap.add_argument("--threshold", type=float, default=0.2, help="minimum score to propose a box")
     ap.add_argument("--review-below", type=float, default=0.4,
                     help="flag images whose best score is below this (or that have no box) for review")
     ap.add_argument("--max-det", type=int, default=3, help="max boxes kept per image")
+
+    # match the exported prediction fields to the Label Studio labeling configuration
     ap.add_argument("--label-name", default="mallet",
                     help="class name; must match your Label Studio label EXACTLY")
     ap.add_argument("--from-name", default="label", help="Label Studio labeling-config from_name")
@@ -277,6 +283,7 @@ def main() -> int:
     )
     args = ap.parse_args()
 
+    # validate thresholds and limits before loading the model
     if not 0 <= args.threshold <= 1:
         ap.error("--threshold must be between 0 and 1")
     if not 0 <= args.review_below <= 1:

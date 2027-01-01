@@ -67,6 +67,8 @@ def run(config: DetectorConfig, *, on_detections: Callable[[list[MarkerObservati
         if preview:
             cv2.destroyAllWindows()
 
+# --- Command-line options ---
+
 def parse_source(value: str) -> int | str:
     '''Treat numeric command-line sources as camera indices.'''
 
@@ -88,6 +90,8 @@ def main() -> None:
         default="DICT_4X4_50",
         help="OpenCV predefined ArUco dictionary name",
     )
+
+    # the profile supplies physical scale independently of the marker dictionary
     parser.add_argument('--profile', choices=MARKER_SIZES_M, default='test')
     parser.add_argument(
         "--marker-size",
@@ -109,7 +113,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # create a DetectorConfig object using the parsed command-line arguments and run the main detection loop
+    # an explicit side length overrides the selected profile
     config = DetectorConfig(
         dictionary_name=args.dictionary,
         camera_source=parse_source(args.source),

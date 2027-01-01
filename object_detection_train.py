@@ -255,15 +255,21 @@ def parse_args() -> argparse.Namespace:
         help="Prepared dataset directory (default: <dataset>/yolo_by_recording)",
     )
     parser.add_argument('--manifest', type=Path, help='Verified experiment CSV with explicit session assignments')
+
+    # configure the model and training resources independently of dataset preparation
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument('--device', help='Ultralytics device, e.g. mps or cpu')
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--model", default="yolo11n.pt", help="Pretrained YOLO model")
+
+    # group outputs by project and run name
     parser.add_argument("--project", default="runs/detect")
     parser.add_argument("--name", default="orange_hammer")
     parser.add_argument('--exist-ok', action='store_true', help='Reuse the named run directory and overwrite matching outputs')
+
+    # control the automatic recording split when no explicit plan is supplied
     parser.add_argument("--validation-fraction", type=float, default=0.2, help='Target fraction when recordings.csv has no split column')
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(

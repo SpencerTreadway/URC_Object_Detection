@@ -9,6 +9,8 @@ from perception.types import Frame
 
 CALIBRATION_DIR = Path(__file__).resolve().parent / 'calibration'
 
+# --- Camera capture ---
+
 def open_camera(source: int | str) -> cv2.VideoCapture:
     '''Open a camera index or a video stream URL.'''
 
