@@ -1,0 +1,8 @@
+recording,split,kind,environment,object_model
+white-controller/p01.db3,train,positive,indoor_tile_floor_rug_and_table,White PlayStation 4 DualShock 4
+white-controller/p02.db3,train,positive,indoor_reflective_wood_table_backlit,White PlayStation 4 DualShock 4
+white-controller/p03.db3,train,positive,indoor_wood_table_clutter,White PlayStation 4 DualShock 4
+white-controller/n01.db3,train,negative,indoor_tile_floor_rug_and_table,
+white-controller/n02.db3,train,negative,indoor_wood_table_white_distractors,
+white-controller/p04.db3,val,positive,indoor_red_patterned_fabric,White PlayStation 4 DualShock 4
+white-controller/n03.db3,val,negative,indoor_red_patterned_fabric,

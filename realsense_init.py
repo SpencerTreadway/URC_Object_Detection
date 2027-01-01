@@ -1,10 +1,14 @@
 import numpy as np
 import cv2
-import pyrealsense2 as rs
 
-# try starting the camera with different settings until one works
+from perception.types import Frame
+
+# --- Stream setup ---
+
 def try_start_camera():
-    # list of candidate camera settings to try
+    # Keep offline depth processing independent of the hardware SDK.
+    import pyrealsense2 as rs
+
     # RealSense needs both color and depth enabled together for the profile to include both streams
     candidates = [
         (640, 480, 30),
@@ -44,7 +48,6 @@ def try_start_camera():
     # if none of the candidate settings worked, raise an error with the last encountered exception
     raise RuntimeError(f"No supported combined color+depth stream was available for this RealSense device: {last_error}")
 
-
 def camera_matrix_from_intrinsics(intrinsics) -> np.ndarray:
     '''Construct a camera matrix from RealSense stream intrinsics.'''
 
@@ -58,8 +61,12 @@ def camera_matrix_from_intrinsics(intrinsics) -> np.ndarray:
         dtype=np.float32,
     )
 
+# --- Synchronized color and depth ---
+
 def create_color_depth_alignment():
     '''Create an alignment object that maps depth pixels to the color frame.'''
+
+    import pyrealsense2 as rs
 
     return rs.align(rs.stream.color)
 
@@ -77,35 +84,69 @@ def wait_for_color_and_depth_frames(pipeline, alignment=None, timeout_ms=None):
         frames = alignment.process(frames)
     return frames.get_color_frame(), frames.get_depth_frame()
 
+def read_realsense_frame(pipeline, alignment=None, timeout_ms: int | None = None) -> Frame:
+    '''Capture a BGR frame and optional depth. Use create_color_depth_alignment() for color boxes.'''
+
+    # require a color frame even when the depth stream has no matching sample
+    color, depth = wait_for_color_and_depth_frames(pipeline, alignment, timeout_ms)
+    if not color:
+        raise RuntimeError('Could not read a color frame from the RealSense camera')
+
+    # Copy SDK buffers so later captures cannot invalidate these pixels.
+    intrinsics = color.profile.as_video_stream_profile().get_intrinsics()
+
+    # convert the SDK timestamp from milliseconds to seconds and retain raw depth units
+    return Frame(
+        bgr=np.asanyarray(color.get_data()).copy(),
+        timestamp=color.get_timestamp() / 1000,
+        depth=np.asanyarray(depth.get_data()).copy() if depth else None,
+        camera_matrix=camera_matrix_from_intrinsics(intrinsics),
+        dist_coeffs=np.asarray(intrinsics.coeffs, dtype=np.float64),
+        depth_scale=float(depth.get_units()) if depth else None,
+        aligned=bool(depth) and alignment is not None,
+    )
+
+# --- Depth measurements ---
+
 def get_depth_distance(depth_frame, x: int, y: int) -> float:
     '''Return the distance in meters at one depth-frame pixel.'''
 
-    # get the distance in meters at the specified pixel in the depth frame
     return float(depth_frame.get_distance(x, y))
 
 def orange_hammer_mask(frame: np.ndarray) -> np.ndarray:
     '''Initial HSV heuristic for saturated orange plastic in a BGR frame.'''
-    
+
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     return cv2.inRange(hsv, (0, 90, 80), (22, 255, 255)) > 0
 
-def get_bounding_box_distance(
-    depth_frame,
-    bounding_box: tuple[int, int, int, int],
-    mask: np.ndarray | None = None,
-) -> float:
+def get_bounding_box_distance(frame: Frame, bounding_box: tuple[int, int, int, int], mask: np.ndarray | None = None) -> float:
     '''Median axial depth in meters. Color boxes and masks require color-aligned Z16.'''
 
-    depth = np.asanyarray(depth_frame.get_data())
+    # verify that color box coordinates can index the depth array in this frame
+    if frame.depth is None:
+        raise ValueError('Depth data is required to measure distance')
+    if frame.depth_scale is None or not np.isfinite(frame.depth_scale) or frame.depth_scale <= 0:
+        raise ValueError('Depth scale must be positive and finite')
+    if not frame.aligned or frame.depth.shape != frame.bgr.shape[:2]:
+        raise ValueError('Depth data must be aligned to the color frame')
+
+    depth = np.asanyarray(frame.depth)
     height, width = depth.shape
     left, top, right, bottom = bounding_box
+
+    # Clip before slicing so negative box edges cannot wrap around the image.
     roi = np.s_[max(0, top):min(height, max(0, bottom)), max(0, left):min(width, max(0, right))]
     pixels = depth[roi]
+
+    # Zero marks missing depth. Restrict the same region to foreground when available.
     valid = pixels > 0
     if mask is not None:
         if mask.shape != depth.shape:
             raise ValueError('Expected a full-frame mask matching the depth image')
         valid &= mask[roi].astype(bool)
+
     if not valid.any():
         raise RuntimeError('No valid depth data was found in the bounding box')
-    return float(np.median(pixels[valid]) * depth_frame.get_units())
+
+    # Convert the median from sensor units to meters once per box.
+    return float(np.median(pixels[valid]) * frame.depth_scale)

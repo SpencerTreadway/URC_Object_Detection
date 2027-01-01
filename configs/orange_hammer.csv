@@ -1,0 +1,3 @@
+recording,split,kind,recording_id
+orange_hammer/s01_studiolight_table.db3,train,positive,table_02
+orange_hammer/s00_studiolight_table.db3,val,positive,table_01
