@@ -8,6 +8,7 @@ import math
 import sys
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import unquote
 
 import cv2
 import numpy as np
@@ -59,8 +60,8 @@ def index_sources(plan: Path, frames: Path) -> dict[str, list[dict]]:
             if Path(info['source_recording']).name != Path(recording['recording']).name:
                 raise ValueError(f'Wrong source recording for {directory}')
 
-            # extract the recording conditions from the hammer session name
-            environment = session.partition('_')[2].replace('studiolight', 'studio_light')
+            # explicit conditions take precedence over the legacy hammer filename
+            environment = recording.get('environment') or session.partition('_')[2].replace('studiolight', 'studio_light')
 
             # load the frame metadata for this recording
             with (directory / 'manifest.csv').open(newline='') as manifest:
@@ -177,6 +178,31 @@ def validate_labels(path: Path, class_count: int) -> list[str]:
             errors.append(f'Line {number}: {error}')
     return errors
 
+def check_reviews(dataset: Path, label: str) -> None:
+    """Verify the staged labels against a submitted single-class Label Studio export."""
+    from scripts.import_annotations import yolo_box
+
+    # match by filename so independently sorted exports produce the same result
+    pending = {path.name for path in (dataset / 'images').glob('*.png')}
+    for task in json.loads((dataset / 'reviewed.json').read_text()):
+        name = Path(unquote(task['data']['image'])).name
+        reviews = [item for item in task.get('annotations', []) if not item.get('was_cancelled')]
+        if name not in pending or len(reviews) != 1:
+            raise ValueError(f'{name}: expected one submitted review per image')
+        pending.remove(name)
+
+        # compare normalized coordinates numerically because earlier exports used more decimals
+        expected = [yolo_box(box, label, name) for box in reviews[0]['result']]
+        path = dataset / 'labels' / Path(name).with_suffix('.txt')
+        actual = [line for line in path.read_text().splitlines() if line.strip()]
+        if len(expected) != len(actual) or any(
+            not np.allclose(list(map(float, a.split())), list(map(float, b.split())), atol=1e-6, rtol=0)
+            for a, b in zip(sorted(expected), sorted(actual))
+        ):
+            raise ValueError(f'{name}: YOLO labels differ from reviewed.json')
+    if pending:
+        raise ValueError(f'Missing submitted review for {min(pending)}')
+
 def check_annotations(dataset: Path, class_count: int, report: Path) -> None:
     '''Collect dataset-wide label errors before decoding the source recordings.'''
     images = sorted((dataset / 'images').glob('*.png'))
@@ -213,7 +239,12 @@ def check_splits(rows: list[dict]) -> None:
             split = row['split']
             if not value or owners.setdefault(value, split) != split:
                 raise ValueError(f'Invalid or conflicting split for {key} {value}')
-    if {row['split'] for row in rows} != {'train', 'val'}:
+    # a named test environment must also be absent from all development sessions
+    reserved = {row.get('environment', '').strip().casefold() for row in rows if row['split'] == 'test'}
+    if reserved and (not all(reserved) or any(row.get('environment', '').strip().casefold() in reserved for row in rows if row['split'] != 'test')):
+        raise ValueError('Test environment must be named and independent')
+    partitions = {row['split'] for row in rows}
+    if not {'train', 'val'} <= partitions <= {'train', 'val', 'test'}:
         raise ValueError('Expected both train and val partitions')
 
 def assign_splits(rows: list[dict], assignments: dict[str, str]) -> list[dict]:
@@ -229,27 +260,60 @@ def write_manifest(rows: list[dict], output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     ordered = sorted(rows, key=lambda row: (row['session'], int(row['frame_index']), row['image_path']))
     with output.open('w', encoding='utf-8', newline='') as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDS, lineterminator='\n')
+        fields = (*FIELDS, 'object_model', 'kind', 'box_count') if 'object_model' in ordered[0] else FIELDS
+        writer = csv.DictWriter(file, fieldnames=fields, lineterminator='\n')
         writer.writeheader()
         writer.writerows(ordered)
 
+def write_summary(rows: list[dict], path: Path) -> None:
+    """Count reviewed positives, backgrounds and boxes per recording."""
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row['session']].append(row)
+
+    # report image counts separately from boxes so multi-object frames remain visible
+    with path.open('w', newline='') as file:
+        writer = csv.writer(file, lineterminator='\n')
+        writer.writerow(['session', 'split', 'images', 'positive', 'background', 'boxes', 'multi_box'])
+        for session, group in sorted(groups.items()):
+            counts = [row['box_count'] for row in group]
+            empty = counts.count(0)
+            writer.writerow([session, group[0]['split'], len(group), len(group) - empty, empty, sum(counts), sum(n > 1 for n in counts)])
+
 def build(dataset: Path, plan: Path, frames: Path, output: Path) -> None:
-    '''Prepare reciprocal holdouts without starting a training run.'''
+    '''Prepare planned or reciprocal holdouts without starting a training run.'''
     from object_detection_train import prepare_dataset, read_classes
 
     # validate all annotations and match the exported images only once
     classes = read_classes(dataset / 'classes.txt')
     check_annotations(dataset, len(classes), output / 'annotation_errors.csv')
+    if len(classes) == 1 and (dataset / 'reviewed.json').is_file():
+        check_reviews(dataset, classes[0])
     rows = match_exports(dataset, index_sources(plan, frames))
 
-    # use the configured holdout for B and reverse the two recordings for A
+    # retain reciprocal experiments for the two-session hammer plan
     with plan.open(newline='') as file:
-        baseline = {Path(row['recording']).stem: row['split'] for row in csv.DictReader(file)}
-    if len(baseline) != 2 or set(baseline.values()) != {'train', 'val'}:
-        raise ValueError('Reciprocal holdouts require one train and one val session')
-    reverse = {name: 'val' if split == 'train' else 'train' for name, split in baseline.items()}
+        recordings = list(csv.DictReader(file))
+    metadata = {Path(row['recording']).stem: row for row in recordings}
+    if len(metadata) != len(recordings):
+        raise ValueError('Session names must be unique')
+    baseline = {name: row['split'] for name, row in metadata.items()}
+    if len(baseline) == 2 and set(baseline.values()) == {'train', 'val'}:
+        reverse = {name: 'val' if split == 'train' else 'train' for name, split in baseline.items()}
+        experiments = [('A', reverse), ('B', baseline)]
+    else:
+        # preserve the explicit plan for larger datasets, including reserved test recordings
+        experiments = [('planned', baseline)]
+        for row in rows:
+            recording = metadata[row['session']]
+            row['object_model'] = recording.get('object_model', '')
+            row['kind'] = recording.get('kind', '')
+            lines = (dataset / row['label_path']).read_text().splitlines()
+            row['box_count'] = sum(bool(line.strip()) for line in lines)
+            if row['kind'] == 'negative' and row['box_count']:
+                raise ValueError(f"Unexpected target in negative recording: {row['image_path']}")
 
-    for experiment, assignments in [('A', reverse), ('B', baseline)]:
+    for experiment, assignments in experiments:
         folder = output / experiment
         manifest = folder / 'manifest.csv'
         assigned = assign_splits(rows, assignments)
@@ -265,6 +329,8 @@ def build(dataset: Path, plan: Path, frames: Path, output: Path) -> None:
         else:
             write_manifest(assigned, manifest)
         prepare_dataset(dataset, folder / 'prepared', 0.2, 42, False, manifest_path=manifest)
+        if experiment == 'planned':
+            write_summary(assigned, folder / 'quality.csv')
 
 # --- Command line ---
 

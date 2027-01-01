@@ -17,3 +17,4 @@ experimentation.ipynb
 
 # Rebuild the YOLO directories from the tracked experiment manifests
 /datasets/*/experiments/*/prepared/
+/datasets/*/experiments/*/quality.csv

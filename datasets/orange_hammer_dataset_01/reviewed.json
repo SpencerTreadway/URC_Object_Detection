@@ -2389,32 +2389,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "114171be__000303_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 41.36984720826149,
-              "y": 78.04193596045175,
-              "width": 21.568875014781952,
-              "height": 10.281709167692396,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -2803,32 +2784,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "13367833__000306_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 61.084818094968796,
-              "y": 75.20100987619823,
-              "width": 16.680635511875153,
-              "height": 4.295737544695537,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -3662,32 +3624,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "1fd8a664__000058_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 57.60647803544998,
-              "y": 0.0,
-              "width": 15.646442770957947,
-              "height": 3.3646961053212485,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -8601,32 +8544,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "4802e7e2__000056_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 56.723909825086594,
-              "y": 0.0,
-              "width": 15.322674810886383,
-              "height": 4.252589742342631,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -9995,32 +9919,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "58f3e348__000068_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 57.70922675728798,
-              "y": 0.07603102260165737,
-              "width": 15.815393626689911,
-              "height": 7.632339000701904,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -11854,51 +11759,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "68aa73f3__000319_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 36.445772647857666,
-              "y": 87.28308081626892,
-              "width": 41.78534746170044,
-              "height": 6.14287190967136,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
-          },
-          {
-            "id": "68aa73f3__000319_2",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 42.491161823272705,
-              "y": 79.72157729996576,
-              "width": 35.822176933288574,
-              "height": 12.436200512780083,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -11992,32 +11859,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "6a681fc8__000029_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 33.686645328998566,
-              "y": 17.39286316765679,
-              "width": 32.52929151058197,
-              "height": 36.00671026441786,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -13117,51 +12965,12 @@
     },
     "annotations": [
       {
-        "result": [
-          {
-            "id": "74ccdcdb__000360_0",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 20.583263039588928,
-              "y": 35.884434647030304,
-              "width": 44.83121037483215,
-              "height": 31.715210278828938,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
-          },
-          {
-            "id": "74ccdcdb__000360_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 23.18481206893921,
-              "y": 32.89838896857368,
-              "width": 76.22087001800537,
-              "height": 31.74644046359592,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
-          }
-        ],
+        "result": [],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "AI visual correction",
       "review_note": ""
     }
   },
@@ -13670,32 +13479,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "78f94a5a__000141_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 41.61456599831581,
-              "y": 1.7127470837699041,
-              "width": 16.906265914440155,
-              "height": 10.927455292807686,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -16134,32 +15924,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "94fb4849__000101_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 55.920179933309555,
-              "y": 33.054423332214355,
-              "width": 7.098741829395294,
-              "height": 8.203554153442383,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "AI visual correction",
       "review_note": ""
     }
   },
@@ -18728,32 +18499,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "aeb86ed0__000049_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 56.441084295511246,
-              "y": 0.0023725959989756573,
-              "width": 15.361063182353973,
-              "height": 8.624778191248575,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -22137,32 +21889,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "ce658a15__000305_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 42.041732370853424,
-              "y": 74.43089716964298,
-              "width": 21.347007155418396,
-              "height": 9.585630231433445,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -22491,32 +22224,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "d333d9d1__000151_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 40.98747596144676,
-              "y": 1.1487066745758057,
-              "width": 17.271067202091217,
-              "height": 12.04695569144355,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -23760,32 +23474,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "e2d58763__000203_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 23.579829931259155,
-              "y": 0.0,
-              "width": 22.703754901885986,
-              "height": 4.076606863074833,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },
@@ -26634,32 +26329,13 @@
                 "Orange Hammer"
               ]
             }
-          },
-          {
-            "id": "fe60c8bb__000050_1",
-            "from_name": "label",
-            "to_name": "image",
-            "type": "rectanglelabels",
-            "original_width": 1280,
-            "original_height": 720,
-            "image_rotation": 0,
-            "value": {
-              "x": 55.77278137207031,
-              "y": 2.1438158220715002,
-              "width": 15.561342239379883,
-              "height": 8.538314368989733,
-              "rotation": 0,
-              "rectanglelabels": [
-                "Orange Hammer"
-              ]
-            }
           }
         ],
         "was_cancelled": false
       }
     ],
     "meta": {
-      "review_source": "Reconstructed from existing YOLO labels",
+      "review_source": "User selected existing box",
       "review_note": ""
     }
   },

@@ -8,7 +8,7 @@ The two sessions under `image_processing/frames/orange_hammer/` are `table_01` (
 
 Both streams are 1280 × 720. The color and depth focal lengths along x are approximately 923.50 and 901.81 pixels respectively. Both sessions report zero distortion coefficients and 0.001 m per depth unit. Zero means missing. The current extracted JSON files omit extrinsics and registration flags.
 
-For reproduction, for each JSON `source_recording`, open the matching DB3 under `image_processing/realsense_recordings/orange_hammer/` in SQLite read-only mode. Use [the extractor](extract_db3_frames.py) functions `read_topic_ids` and `depth_to_color_transform`. The reference-to-stream transforms live at:
+For reproduction, for each JSON `source_recording`, open the matching DB3 under `image_processing/realsense_recordings/orange_hammer/` in SQLite read-only mode. Use [the extractor](../../extract_db3_frames.py) functions `read_topic_ids` and `depth_to_color_transform`. The reference-to-stream transforms live at:
 
 - `/device_0/sensor_0/Depth_0/tf/ref_0`
 - `/device_0/sensor_1/Color_0/tf/ref_0`
@@ -40,34 +40,34 @@ Passed all seven synthetic cases in `tests/test_registration.py`. Exercise `regi
 
 The collision follows from the horizontal shift fₓ tₓ / Z. The nearer point shifts two pixels, the farther one shifts one. Require exact integer outputs for these fixtures.
 
-All 28 tests passed. Additional checks cover rejection of nonzero distortion, invalid neighbors, large gaps and the replay-to-localization guard. [Replay](perception/replay.py) always yields raw frames with `aligned=False`. [Box distance](realsense_init.py) rejects them even when the two arrays have identical dimensions.
+All 28 tests passed. Additional checks cover rejection of nonzero distortion, invalid neighbors, large gaps and the replay-to-localization guard. [Replay](../../perception/replay.py) always yields raw frames with `aligned=False`. [Box distance](../../realsense_init.py) rejects them even when the two arrays have identical dimensions.
 
 ## 3. Before and after
 
 Rows follow the table below. Columns show RGB, raw depth edges in orange and projected edges in cyan. Darkened regions have zero depth. White ticks mark the RGB reference, the box spans the scan, and magenta marks the crossing interval three pixels below the scan for visibility. Click a frame number for the full comparison.
 
-![s00 boundary crops](calibration/overlays/s00_detail.png)
+![s00 boundary crops](../../calibration/overlays/s00_detail.png)
 
-![s01 boundary crops](calibration/overlays/s01_detail.png)
+![s01 boundary crops](../../calibration/overlays/s01_detail.png)
 
 | Session | Frame | Z (m) | RGB − depth (ms) | RGB (x, y) | Raw Δx (px) | Projected Δx (px) |
 |---|---|---:|---:|---|---|---|
-| s00 | [0](calibration/overlays/s00_000.jpg) | 1.001 | +18.20 | (638, 505) | (10, 11) | (-2, 2) |
-| s00 | [32](calibration/overlays/s00_032.jpg) | 0.954 | -5.99 | (506, 296) | (9, 15) | (-5, 0) |
-| s00 | [129](calibration/overlays/s00_129.jpg) | 0.813 | +23.45 | (572, 332) | — | — |
-| s00 | [161](calibration/overlays/s00_161.jpg) | 0.721 | -0.33 | (518, 402) | (-1, 6) | (-13, -4) |
-| s00 | [193](calibration/overlays/s00_193.jpg) | 0.544 | -25.91 | (190, 485) | (11, 18) | (-7, 4) |
-| s01 | [0](calibration/overlays/s01_000.jpg) | 0.718 | +22.54 | (310, 350) | (12, 18) | (-5, 2) |
-| s01 | [12](calibration/overlays/s01_012.jpg) | 0.710 | -28.44 | (330, 380) | (6, 12) | (-10, -2) |
-| s01 | [165](calibration/overlays/s01_165.jpg) | 0.429 | +7.88 | (258, 350) | (-3, 11) | (-13, 0) |
-| s01 | [186](calibration/overlays/s01_186.jpg) | 0.461 | +2.46 | (358, 379) | (-8, 3) | (-14, -2) |
-| s01 | [197](calibration/overlays/s01_197.jpg) | 0.452 | -16.16 | (332, 385) | (-14, 0) | — |
+| s00 | [0](../../calibration/overlays/s00_000.jpg) | 1.001 | +18.20 | (638, 505) | (10, 11) | (-2, 2) |
+| s00 | [32](../../calibration/overlays/s00_032.jpg) | 0.954 | -5.99 | (506, 296) | (9, 15) | (-5, 0) |
+| s00 | [129](../../calibration/overlays/s00_129.jpg) | 0.813 | +23.45 | (572, 332) | — | — |
+| s00 | [161](../../calibration/overlays/s00_161.jpg) | 0.721 | -0.33 | (518, 402) | (-1, 6) | (-13, -4) |
+| s00 | [193](../../calibration/overlays/s00_193.jpg) | 0.544 | -25.91 | (190, 485) | (11, 18) | (-7, 4) |
+| s01 | [0](../../calibration/overlays/s01_000.jpg) | 0.718 | +22.54 | (310, 350) | (12, 18) | (-5, 2) |
+| s01 | [12](../../calibration/overlays/s01_012.jpg) | 0.710 | -28.44 | (330, 380) | (6, 12) | (-10, -2) |
+| s01 | [165](../../calibration/overlays/s01_165.jpg) | 0.429 | +7.88 | (258, 350) | (-3, 11) | (-13, 0) |
+| s01 | [186](../../calibration/overlays/s01_186.jpg) | 0.461 | +2.46 | (358, 379) | (-8, 3) | (-14, -2) |
+| s01 | [197](../../calibration/overlays/s01_197.jpg) | 0.452 | -16.16 | (332, 385) | (-14, 0) | — |
 
 ## 4. Measurement and limitations
 
 I selected five views per session with a visible left hammer-head silhouette and usable foreground depth. Some close or oblique views lacked depth. These are selected diagnostics from two recordings, with correlated views and no independent test set.
 
-- **RGB reference.** On each fixed row I selected the first orange pixel of the head using OpenCV HSV (H < 27, S > 95, V > 135) and a horizontal run of at least 16 pixels. [The script](scripts/check_registration.py) freezes these coordinates. Positive Δx points right, into the head. The scan measures horizontal error only. Motion blur and sloped contours affect the reference.
+- **RGB reference.** On each fixed row I selected the first orange pixel of the head using OpenCV HSV (H < 27, S > 95, V > 135) and a horizontal run of at least 16 pixels. [The script](../../scripts/check_registration.py) freezes these coordinates. Positive Δx points right, into the head. The scan measures horizontal error only. Motion blur and sloped contours affect the reference.
 - **Overlay.** Compare valid adjacent samples horizontally and vertically in floating-point metres. Mark the nearer pixel for jumps above 4 mm. The 95th percentile of valid horizontal differences inside each foreground patch was 1 mm. Raising the display threshold to 6 mm reduced marked pixels in every panel. For example, s00 frame 32 fell from 37,550 to 12,719 raw pixels. The numeric scan uses a separate depth cutoff and stayed unchanged.
 - **Depth reference.** Median raw Z over rows y−5 through y+5 and columns x+28 through x+41 estimates the foreground. Background uses x−32 through x−23. Require 55 valid samples per patch and a step of at least 25 mm to exclude weak contrasts. Use the same halfway depth for both scans. This approximates the surface cutoff in color Z and raw Z despite the small camera rotation and translation.
 - **Intervals.** Within ±32 px, bracket a single far-to-near crossing by its adjacent valid samples. Reject spans above 16 px, a quarter of the scan width. Never fill zeros. Missing counts were one raw and two projected. The s00 frame 129 background had insufficient support. The projected s01 frame 197 crossing failed the scan criteria. These analysis settings are heuristics.
@@ -86,4 +86,4 @@ python scripts/check_registration.py --threshold-mm 6
 python scripts/check_registration.py
 ```
 
-Each run replaces the selected comparison outputs. The final command restores the 4 mm display. Add `--session s00` or `--session s01` to limit processing. Per-frame measurements and pixel counts are in [s00.csv](calibration/overlays/s00.csv) and [s01.csv](calibration/overlays/s01.csv).
+Each run replaces the selected comparison outputs. The final command restores the 4 mm display. Add `--session s00` or `--session s01` to limit processing. Per-frame measurements and pixel counts are in [s00.csv](../../calibration/overlays/s00.csv) and [s01.csv](../../calibration/overlays/s01.csv).

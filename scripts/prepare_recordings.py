@@ -45,11 +45,11 @@ def prepare(plan: Path, dataset: Path, every: int, max_frames: int) -> None:
         clips.append((source, recording_id, row))
 
         # check the partition and whether the recording contains the target
-        if row['split'] not in ('train', 'val') or row['kind'] not in ('positive', 'negative'):
+        if row['split'] not in ('train', 'val', 'test') or row['kind'] not in ('positive', 'negative'):
             raise ValueError(f'Invalid split or kind for {name}')
 
     # ensure both training and validation have a recording with the target
-    if {row['split'] for row in rows if row['kind'] == 'positive'} != {'train', 'val'}:
+    if not {'train', 'val'} <= {row['split'] for row in rows if row['kind'] == 'positive'}:
         raise ValueError('Assign a positive recording to each split')
 
     # reserve separate locations for extracted pairs and editable training images

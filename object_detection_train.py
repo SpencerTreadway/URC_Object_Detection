@@ -76,6 +76,10 @@ def read_manifest(dataset: Path, path: Path, class_count: int) -> list[dict]:
         rows = list(csv.DictReader(file))
     check_splits(rows)
 
+    # preserve explicit test reservations even when a supplied manifest changes the split
+    with (dataset / 'recordings.csv').open(newline='') as file:
+        staged = {row['image']: row for row in csv.DictReader(file)}
+
     # require exact membership and same-stem labels before opening any supplied path
     expected = {image.name: label.name for image, label in image_label_pairs(dataset)}
     assignments = []
@@ -84,6 +88,11 @@ def read_manifest(dataset: Path, path: Path, class_count: int) -> list[dict]:
         label = expected.pop(name, None)
         if not label or row['image_path'] != f'images/{name}' or row['label_path'] != f'labels/{label}':
             raise ValueError(f'Invalid or repeated manifest pair for {name}')
+
+        if name not in staged or staged[name]['recording'] != row['recording_id']:
+            raise ValueError(f'Recording mismatch for {name}')
+        if staged[name].get('split') == 'test' and row['split'] != 'test':
+            raise ValueError(f'Cannot reassign reserved test image {name}')
 
         # detect changed pixels or invalid annotations even when a cache exists
         if image_digest(dataset / row['image_path']) != row['image_sha256']:
@@ -131,7 +140,7 @@ def prepare_dataset(
         # The first row fixes the split for every frame from this recording.
         if 'split' in row:
             split = row['split']
-            if split not in ('train', 'val') or assignments.setdefault(recording, split) != split:
+            if split not in ('train', 'val', 'test') or assignments.setdefault(recording, split) != split:
                 raise ValueError(f'Invalid or conflicting split for {recording}')
 
     # group image and label pairs by source recording before deciding the split
@@ -171,9 +180,16 @@ def prepare_dataset(
 
     # collect all image and label pairs from the remaining training recordings
     training_pairs = [pair for name in remaining for pair in groups[name]]
-    print(f'Train: {remaining} ({len(training_pairs)}), validation: {sorted(groups.keys() - set(remaining))} ({len(validation_pairs)})')
+    # keep reserved recordings separate from validation and automatic training metrics
+    tests = [name for name in groups if assignments.get(name) == 'test']
+    validation = sorted(groups.keys() - set(remaining) - set(tests))
+    print(f'Train: {remaining} ({len(training_pairs)}), validation: {validation} ({len(validation_pairs)})')
 
-    splits = (('train', training_pairs), ('val', validation_pairs))
+    splits = [('train', training_pairs), ('val', validation_pairs)]
+    if tests:
+        test_pairs = [pair for name in tests for pair in groups[name]]
+        splits.append(('test', test_pairs))
+        print(f'Reserved test: {tests} ({len(test_pairs)})')
     yaml_path = output_dir / 'data.yaml'
 
     # keep the cached configuration tied to this dataset location and class order
@@ -182,6 +198,7 @@ def prepare_dataset(
             f"path: {json.dumps(str(output_dir.resolve()))}",
             "train: train/images",
             "val: val/images",
+            *(["test: test/images"] if tests else []),
             f"names: {json.dumps(classes)}",
             "",
         ]

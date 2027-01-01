@@ -2,6 +2,16 @@
 
 Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learning](LEARNING.md) for a walkthrough.
 
+## 2026-12-31
+
+- Applied the 13 remaining hammer box selections. Kept the smaller box in s00 frame 29 and the largest in each other flagged frame. All 869 images now have zero or one box.
+
+- Corrected hammer s01 frame 360 to background and removed the duplicate head box in s00 frame 101. The completed runs used the earlier labels.
+
+- Completed both 50-epoch [hammer holdouts](docs/reports/HAMMER_EXPERIMENTS.md). Added a fixed-confidence frame evaluation and identified 15 multi-box frames for review.
+- Generated the [controller inventory](docs/reports/CONTROLLER_DATASET.md), recorded conditions and model identity, and inspected all 26 flagged annotations. The owner confirmed the four uncertain boxes.
+- Extended dataset generation to explicit multi-session plans, per-session counts, optional test partitions and saved review consistency checks. Documented two proposed captures in the controller report.
+
 ## 2026-12-30
 
 - Added reciprocal hammer manifests and trainer support for `--manifest`. Two independent builds matched all 869 exports (668 positive, 201 background) with no invalid annotations, shared sessions or shared image digests across partitions. Both builds produced identical CSV bytes and prepared file membership.
@@ -10,7 +20,7 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 - Added optional single-instance YOLO prelabels and OWLv2 disagreement flags. On controller validation recordings p04 and n03, the existing best checkpoint matched 43 of 43 reviewed positives at IoU ≥ 0.5 with zero false positives. Saved OWLv2 proposals matched one. These recordings were used for checkpoint selection.
 
-- Added indexed replay, synthetic registration tests and [ten RGB-D boundary comparisons](CALIBRATION_REPORT.md). Raw depth remains excluded from box localization.
+- Added indexed replay, synthetic registration tests and [ten RGB-D boundary comparisons](docs/reports/CALIBRATION_REPORT.md). Raw depth remains excluded from box localization.
 
 ## 2026-12-27
 

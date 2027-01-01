@@ -1,0 +1,27 @@
+image,decision,observation
+p01__000019.png,user_approved,Only a motion-blurred grip behind a cable is visible at the upper edge
+p01__000020.png,keep_empty,Upper edge contains only an indistinct blur
+p01__000021.png,keep_empty,Floor and furniture with no identifiable target
+p01__000022.png,keep_empty,Cable crosses the floor without a visible controller body
+p01__000023.png,keep_empty,Motion blur and floor dominate with no identifiable target
+p01__000024.png,keep_empty,Floor and dark furniture leg only
+p01__000037.png,keep_box,Visible grip and part of the controls are cropped at top left
+p01__000038.png,keep_box,Grip remains identifiable beside the overexposed controls
+p01__000050.png,keep_box,Blurred front and both grips are within the box
+p01__000071.png,keep_box,Front controls and grip ends remain visible above the hand
+p01__000073.png,keep_box,Large partial front view fills nearly the entire frame
+p02__000054.png,user_approved,Lower right rounded shell lacks clearly visible controls
+p02__000055.png,user_approved,Grip seam visible at right but body largely cropped
+p02__000056.png,user_approved,Backlit close crop of shell could resemble a distractor
+p02__000057.png,keep_box,Grip and central port identify the cropped underside
+p02__000068.png,keep_box,Port and grip contour remain distinguishable despite motion
+p02__000069.png,keep_box,Center port and portions of both grips visible at lower edge
+p02__000070.png,keep_box,Underside spans the image width beneath the screen
+p02__000074.png,keep_box,Face controls visible with grips cropped at bottom
+p02__000106.png,keep_box,Front controls visible despite lateral motion blur
+p03__000102.png,keep_box,Full silhouette distinguishable from glasses and remote
+p03__000106.png,keep_box,Blurred grips and center body distinguishable from background
+p03__000113.png,keep_box,Box follows diagonal body and excludes most of the remote
+p03__000114.png,keep_box,Lower grip cropped by bottom border with controls visible
+p03__000115.png,keep_box,Partial controller distinguishable from the white bottle behind it
+p03__000116.png,keep_box,Controller cropped at left and bottom with remote outside the box

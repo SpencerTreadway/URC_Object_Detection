@@ -80,6 +80,14 @@ python scripts/review_prelabels.py datasets/NAME image_processing/prelabels/NAME
 
 Compare `corrected_preview/` with `preview/`. The script writes `review_summary.csv` and preserves existing review outputs.
 
+### Multiple recordings and a reserved test environment
+
+```bash
+python scripts/build_manifest.py datasets/white_controller --plan configs/white_controller.csv --frames image_processing/frames/white_controller --output datasets/white_controller/experiments
+```
+
+Plans with more than two sessions keep their declared assignments in `experiments/planned/`. Use `train`, `val` and optionally `test`. Give reserved sessions a distinct environment name. The [controller report](docs/reports/CONTROLLER_DATASET.md) documents the seven available sessions and two future captures.
+
 ### Optional hammer recording experiments
 
 Build both splits from the existing annotated exports and extracted recordings. This verifies the labels, matches decoded image pixels and stages the YOLO files without starting training.

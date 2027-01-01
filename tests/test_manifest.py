@@ -84,6 +84,48 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'digest mismatch'):
             prepare_dataset(self.root, prepared, 0.2, 42, False, manifest_path=manifest)
 
+    def test_unreviewed_background_is_rejected(self):
+        # a syntactically valid blank label alone does not establish a submitted review
+        task = dict(data=dict(image='images/x.png'), annotations=[])
+        (self.root / 'reviewed.json').write_text(json.dumps([task]))
+        with self.assertRaisesRegex(ValueError, 'submitted review'):
+            build(self.root, self.plan, self.root, self.output)
+
+    def test_reserved_recording(self):
+        # add an independent third recording with a reviewed background frame
+        with self.plan.open('a') as file:
+            file.write('s02_outdoors.db3,c,test\n')
+        with (self.root / 'recordings.csv').open('a') as file:
+            file.write('z.png,c,test\n')
+        source = self.root / 'c'
+        source.mkdir()
+        (source / 'intrinsics.json').write_text(json.dumps({'source_recording': 's02_outdoors.db3'}))
+        (source / 'manifest.csv').write_bytes((self.root / 'a/manifest.csv').read_bytes())
+        cv2.imwrite(str(source / 'original.png'), np.full((8, 10, 3), 80, np.uint8))
+        (self.root / 'images/z.png').write_bytes((source / 'original.png').read_bytes())
+        (self.root / 'labels/z.txt').touch()
+
+        # the trainer can expose test images only under the separate test key
+        build(self.root, self.plan, self.root, self.output)
+        folder = self.output / 'planned'
+        prepared = folder / 'prepared'
+        self.assertIn('test: test/images', (prepared / 'data.yaml').read_text())
+        self.assertTrue((prepared / 'test/images/z.png').exists())
+        for split in ('train', 'val'):
+            self.assertFalse((prepared / split / 'images/z.png').exists())
+
+        # an edited manifest cannot mix environments or move a reserved frame into training
+        with (folder / 'manifest.csv').open() as file:
+            rows = list(csv.DictReader(file))
+        rows[0]['environment'] = 'outdoors'
+        with self.assertRaisesRegex(ValueError, 'Test environment'):
+            check_splits(rows)
+        rows[-1]['split'] = 'train'
+        changed = self.root / 'edited.csv'
+        write_manifest(rows, changed)
+        with self.assertRaisesRegex(ValueError, 'reserved test'):
+            prepare_dataset(self.root, prepared, 0.2, 42, False, manifest_path=changed)
+
     def test_nonunique_matches(self):
         sources = index_sources(self.plan, self.root)
         with self.assertRaisesRegex(ValueError, 'found 0'):

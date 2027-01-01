@@ -1,0 +1,14 @@
+image,session,boxes,review_reason,decision,retained_id
+6a681fc8__000029.png,s00_studiolight_table,2,overlapping boxes on one hammer and nearby ruler,keep_smallest,6a681fc8__000029_0
+aeb86ed0__000049.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,aeb86ed0__000049_0
+fe60c8bb__000050.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,fe60c8bb__000050_0
+4802e7e2__000056.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,4802e7e2__000056_0
+1fd8a664__000058.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,1fd8a664__000058_0
+58f3e348__000068.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,58f3e348__000068_0
+78f94a5a__000141.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,78f94a5a__000141_0
+d333d9d1__000151.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,d333d9d1__000151_0
+114171be__000303.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,114171be__000303_0
+ce658a15__000305.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,ce658a15__000305_0
+13367833__000306.png,s00_studiolight_table,2,check secondary box against background or image edge,keep_largest,13367833__000306_0
+68aa73f3__000319.png,s00_studiolight_table,3,check secondary box against background or image edge,keep_largest,68aa73f3__000319_0
+e2d58763__000203.png,s01_studiolight_table,2,check secondary box against background or image edge,keep_largest,e2d58763__000203_0

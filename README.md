@@ -2,6 +2,8 @@
 
 Train single-class YOLO detectors from RealSense recordings and estimate ArUco marker poses.
 
+- [Hammer cross-session experiments and results](docs/reports/HAMMER_EXPERIMENTS.md)
+- [Controller dataset and future captures](docs/reports/CONTROLLER_DATASET.md)
 - [Train a new detector](TRAINING.md) from DB3 recordings and reviewed Label Studio annotations.
 - [Try the hammer model](LEARNING.md) on a saved frame and follow the geometry.
 - [Design decisions](DESIGN.md) and [change history](CHANGELOG.md).
@@ -57,6 +59,8 @@ The NumPy files in `calibration/` store the camera matrix (`K`) and distortion c
 | Location | Contents |
 | --- | --- |
 | `configs/` | Recording plans. Start from [the example](configs/white_controller.csv). |
+| `docs/reports/` | Calibration, dataset and experiment reports. Keep review decisions in `reviews/`. |
+| `datasets/<run>/experiments/<split-plan>/` | Track `manifest.csv` for reproducibility. Regenerate `quality.csv` and `prepared/` locally. |
 | `scripts/` | Commands for preparing recordings and importing reviews |
 | `image_processing/realsense_recordings/` | Original DB3 files |
 | `image_processing/frames/<run>/<recording>/` | Paired RGB and depth, timestamps, and intrinsics for new runs |
@@ -68,7 +72,7 @@ The NumPy files in `calibration/` store the camera matrix (`K`) and distortion c
 
 The [hammer plan](configs/orange_hammer.csv) maps the original DB3 filenames to `table_01` and `table_02` under `image_processing/frames/orange_hammer/`. To review the [combined hammer proposals](image_processing/prelabels/orange_hammer/labelstudio_predictions.json) in Label Studio, set the document root to `datasets/orange_hammer_dataset_01/`. The [proposal summary](image_processing/prelabels/orange_hammer/summary.csv) maps each image to its source recording and frame.
 
-The [controller dataset](datasets/white_controller/) includes AI-reviewed labels. Each box covers the identifiable portion of the controller, including cropped views. In the [review summary](image_processing/prelabels/white_controller/review_summary.csv), filter for `CHECK` to find 26 uncertain frames. Compare [corrected previews](image_processing/prelabels/white_controller/corrected_preview/) with the original proposals in `preview/`. The reviewed class name is `Controller`.
+The [controller dataset](datasets/white_controller/) includes AI-reviewed labels. Each box covers the identifiable portion of the controller, including cropped views. In the [review summary](image_processing/prelabels/white_controller/review_summary.csv), filter for `CHECK` to find 22 historically flagged frames and see the [review decisions](docs/reports/reviews/flag_review.csv) for all 26 original flags. Compare [corrected previews](image_processing/prelabels/white_controller/corrected_preview/) with the original proposals in `preview/`. The reviewed class name is `Controller`.
 
 ## Prelabel layout
 
