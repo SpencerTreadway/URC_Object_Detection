@@ -1,0 +1,13 @@
+{
+  "checkpoint": "runs/detect/hammer_A_v2/weights/best.pt",
+  "sha256": "5d5224111dcd5c74916db0bb5e3c67a10eb6a42ffd6673ec828aae08c6becdcd",
+  "manifest": "datasets/orange_hammer_dataset_01/experiments/A/manifest.csv",
+  "manifest_sha256": "2289c3dd9189893392386948a8089498048701f4e9469be24bb9ba7e523f0bbf",
+  "labels_sha256": "c53d540bf324801494750d71368933ddae3c7b77be9f434e54c04e67da27dd7f",
+  "confidence": 0.5,
+  "size": 640,
+  "warmup": 10,
+  "torch": "2.15.0",
+  "ultralytics": "8.4.211",
+  "platform": "macOS-26.6.2-arm64-arm-64bit"
+}

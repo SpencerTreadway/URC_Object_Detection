@@ -4,6 +4,8 @@ Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learn
 
 ## 2026-12-31
 
+- Archived the original detector checkpoints as v1. Trained corrected YOLO11n A and B models for 50 epochs each. Added [matched validation results, CPU/MPS timing and failure galleries](benchmarks/detection_baseline.md) with per-recording metrics at confidence 0.5.
+
 - Applied the 13 remaining hammer box selections. Kept the smaller box in s00 frame 29 and the largest in each other flagged frame. All 869 images now have zero or one box.
 
 - Corrected hammer s01 frame 360 to background and removed the duplicate head box in s00 frame 101. The completed runs used the earlier labels.
