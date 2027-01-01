@@ -4,7 +4,8 @@ import unittest
 import cv2
 import numpy as np
 
-from keyboard_detector import KeyboardConfig, KeyboardDetector, KEY_LOCATIONS_M
+from perception.keyboard import KeyboardDetector, KEY_LOCATIONS_M
+from perception.types import Frame
 
 
 class KeyboardDetectorTests(unittest.TestCase):
@@ -76,7 +77,7 @@ class KeyboardDetectorTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.detector.detect(np.zeros((10, 10), np.uint8), "unknown")
 
-    def test_detect_rendered_tags(self):
+    def rendered_tags(self):
         # Exercise actual image -> ArUco -> pose -> key projections.
         image = np.full((600, 800), 255, np.uint8)
         dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
@@ -89,12 +90,36 @@ class KeyboardDetectorTests(unittest.TestCase):
             warped = cv2.warpPerspective(marker, cv2.getPerspectiveTransform(source, target),
                                          (800, 600), flags=cv2.INTER_NEAREST, borderValue=255)
             image = np.minimum(image, warped)
+        return image, tvec
+
+    def test_detect_rendered_tags(self):
+        image, tvec = self.rendered_tags()
         result = self.detector.detect(image, "a")
         self.assertTrue(result.success, result.message)
         self.assertEqual(result.num_tags_visible, 4)
         self.assertEqual(len(result.used_tag_ids), 4)
         expected = np.array(KEY_LOCATIONS_M["A"]) + tvec
         np.testing.assert_allclose(result.locations["A"]["camera_xyz_m"], expected, atol=.015)
+
+
+    def test_frame_calibration_is_local(self):
+        image, tvec = self.rendered_tags()
+        bgr = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+        frame = Frame(bgr, 1.5, camera_matrix=self.K)
+        expected = np.array(KEY_LOCATIONS_M['A']) + tvec
+
+        # Frame intrinsics override both the fallback matrix and its lens model.
+        fallback = self.K.copy()
+        fallback[0, 0] = fallback[1, 1] = 500
+        detector = KeyboardDetector(fallback, np.array([1., 0., 0., 0., 0.]))
+        result = detector.detect(frame, 'a')
+        np.testing.assert_allclose(result.locations['A']['camera_xyz_m'], expected, atol=.015)
+
+        # A later frame without intrinsics must never inherit the previous ones.
+        detector = KeyboardDetector()
+        self.assertTrue(detector.detect(frame).success)
+        with self.assertRaisesRegex(ValueError, 'camera matrix'):
+            detector.detect(Frame(bgr, 2.0))
 
 
 if __name__ == "__main__":

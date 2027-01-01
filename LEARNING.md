@@ -49,7 +49,7 @@ A hammer occupies only part of its box. Compare the median depth over all valid 
 | Question | Where to read |
 | --- | --- |
 | How do RGB and depth pixels correspond? | [DB3 extraction](extract_db3_frames.py) and [live alignment](realsense_init.py) |
-| How can four corners give a position? | [ArUco pose estimation](aruco_camera.py) fits a known square to its observed corners with `solvePnP`. |
+| How can four corners give a position? | [ArUco pose estimation](perception/aruco.py) fits a known square to its observed corners with `solvePnP`. |
 | How were the labels proposed? | [OWLv2 prelabeling](zero_shot_prelabel.py) compares target and distractor prompts, suppresses duplicate boxes, and exports proposals for review. |
 | How does the model learn from reviewed labels? | [Training](object_detection_train.py) pairs images with normalized boxes, holds out recordings, and fine-tunes YOLO. |
 

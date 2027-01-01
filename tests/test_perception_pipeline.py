@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import cv2
 import numpy as np
 
-from aruco_camera import DetectorConfig, MarkerDetector, describe_pose
+from perception.aruco import DetectorConfig, MarkerDetector, describe_pose
 from camera_init import read_frame
 from perception.types import Detection, Frame, MarkerObservation
 from realsense_init import get_bounding_box_distance, read_realsense_frame

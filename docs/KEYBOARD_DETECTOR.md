@@ -1,5 +1,40 @@
 # Keyboard detector
 
+## Use with a calibrated frame
+
+```python
+from perception.keyboard import KeyboardDetector
+
+detector = KeyboardDetector()
+result = detector.detect(frame, key='A')
+if result.success:
+    print(result.locations['A']['camera_xyz_m'])
+```
+
+Pass a [Frame](../perception/types.py) with BGR pixels and a color camera matrix.
+Its calibration takes precedence for that call. Missing distortion coefficients
+mean zero distortion. For frames without a matrix or for BGR/grayscale arrays,
+construct `KeyboardDetector(camera_matrix, dist_coeffs)` at the input resolution.
+Missing intrinsics raise `ValueError`. Depth is unused. Omit `key` for all keys.
+
+## Physical measurements to verify
+
+The [K552 template](../perception/keyboard.py) uses meters internally.
+Keep `KeyboardConfig.geometry_calibrated=False` until measured and validated.
+
+| Parameter | Template | What to verify |
+| --- | --- | --- |
+| Chassis | 354 × 123 mm, 37 mm thick | Measure the face for the agreement calculation. Thickness is informational. |
+| Keys | 87 positions, nominal 19 mm pitch, 6 mm left offset, zero height offsets | Measure each key center in XYZ relative to the keyboard origin. |
+| Marker IDs | 0, 1, 2, 3 clockwise from top left | Check printed IDs and ordering. |
+| Mounts | Centers at chassis corners, zero rotation and depth offset | Measure XYZ and clockwise angle for each mount. |
+| Marker size | 20 mm | Measure the outer black square, excluding white margins. |
+
+Changing chassis dimensions alone leaves the default tag and key coordinates
+unchanged. Supply measured `tags` and `key_locations_m` in `KeyboardConfig`.
+
+Run `python -m unittest discover -s tests -p test_keyboard_detector.py -v` from the repository root.
+
 ## Current algorithm
 
 The detector uses a fixed, rigid model of the Redragon K552 keyboard: its

@@ -4,12 +4,15 @@
 
 ## Share one frame across detectors
 
-The caller owns capture. Both detectors accept a [Frame](perception/types.py) and return a list, including an empty list when nothing is detected. Keep `draw=False` during measurement so overlays cannot affect another detector or the foreground mask.
+The caller owns capture. All three detectors accept a [Frame](perception/types.py). Object and marker detectors return lists. The keyboard detector returns one result with an empty key map on detection failure. Keep `draw=False` during measurement so overlays cannot affect another detector or the foreground mask.
 
 | Component | Output per detection |
 | --- | --- |
 | [ObjectDetector](object_detection_camera.py) | Class ID, label, confidence, half-open pixel box |
-| [MarkerDetector](aruco_camera.py) | ID, camera XYZ and range in meters, horizontal and vertical bearings in degrees |
+| [MarkerDetector](perception/aruco.py) | ID, camera XYZ and range in meters, horizontal and vertical bearings in degrees |
+| [KeyboardDetector](perception/keyboard.py) | Rigid keyboard pose, tag agreement and key centers in pixels and camera meters |
+
+Marker and keyboard detection share dictionary setup, marker decoding and the keyboard marker size. Individual markers use a square pose fit. Keyboard tags use a common keyboard coordinate system so their pose estimates can be compared before a joint fit.
 
 YOLO returns `Detection` objects. ArUco returns `MarkerObservation` objects and uses rotation internally for drawing axes. A shared live loop and the camera-to-rover transform remain to be implemented.
 
@@ -42,6 +45,6 @@ Recorded registration assumes undistorted images and known depth units. When sam
 
 ## Preserve metric scale
 
-[ArUco profiles](aruco_camera.py) use the black-bordered square's side length. The test and keyboard profiles use 2 cm, key uses 1 cm, and route uses 15 cm within the 20 cm face. An explicit `--marker-size` in meters overrides the profile. Dictionary selection is independent.
+[ArUco profiles](perception/aruco.py) use the black-bordered square's side length. The test and keyboard profiles use 2 cm, key uses 1 cm, and route uses 15 cm within the 20 cm face. An explicit `--marker-size` in meters overrides the profile. Dictionary selection is independent.
 
 [Calibration capture](get_cam_data.py) saves intrinsics, distortion, and stream size under `calibration/`. The legacy color archive lacks size metadata. Its assumed 640×480 resolution remains unverified. [Scaling intrinsics](camera_init.py) assumes a resize with unchanged field of view. Use stream-specific intrinsics after a crop or camera mode change.

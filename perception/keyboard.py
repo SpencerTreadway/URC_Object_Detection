@@ -14,6 +14,9 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from perception.aruco import MARKER_SIZES_M, create_detector, detect_markers
+from perception.types import Frame
+
 # Named types document array contents and distinguish pixels from metric points.
 Point2D = tuple[float, float]
 Point3D = tuple[float, float, float]
@@ -32,7 +35,7 @@ class KeyLocation(TypedDict):
 KEYBOARD_WIDTH_M = 0.354
 KEYBOARD_HEIGHT_M = 0.123  # in-plane depth, not the 37 mm chassis thickness
 KEYBOARD_THICKNESS_M = 0.037
-TAG_SIZE_M = 0.02  # black square side, excluding surrounding white margin
+TAG_SIZE_M = MARKER_SIZES_M['keyboard']  # black square side, excluding surrounding white margin
 TAG_DICTIONARY = "DICT_4X4_50"
 # PLACEHOLDERS, ordered by fallback priority. Replace with actual assignments.
 TAG_IDS = {"top_left": 0, "top_right": 1, "bottom_right": 2, "bottom_left": 3}
@@ -188,6 +191,24 @@ class DetectionResult:
         return len(self.visible_tag_ids)
 
 
+# --- Camera calibration and keyboard inference ---
+
+Calibration = tuple[FloatArray, FloatArray | None]
+
+
+def _calibration(matrix: FloatArray, distortion: FloatArray | None) -> Calibration:
+    """Keep intrinsics and distortion together for one image resolution."""
+    matrix = np.asarray(matrix, dtype=np.float64)
+    if matrix.shape != (3, 3) or not np.isfinite(matrix).all() or matrix[0, 0] <= 0 or matrix[1, 1] <= 0:
+        raise ValueError('Invalid camera matrix')
+
+    if distortion is not None:
+        distortion = np.asarray(distortion, dtype=np.float64).reshape(-1)
+        if distortion.size not in (4, 5, 8, 12, 14) or not np.isfinite(distortion).all():
+            raise ValueError('Invalid OpenCV distortion coefficients')
+    return matrix, distortion
+
+
 class KeyboardDetector:
     """Localize a rigid keyboard from individual marker poses and their agreement.
 
@@ -197,8 +218,8 @@ class KeyboardDetector:
 
     def __init__(
         self,
-        camera_matrix: FloatArray,
-        dist_coeffs: FloatArray,
+        camera_matrix: FloatArray | None = None,
+        dist_coeffs: FloatArray | None = None,
         config: Optional[KeyboardConfig] = None,
     ) -> None:
         """Intrinsics must match input image resolution and distortion model.
@@ -208,18 +229,13 @@ class KeyboardDetector:
         setting geometry_calibrated=True. First configured tag is top-left.
         """
         self.config = config or KeyboardConfig()
-        self.camera_matrix = np.asarray(camera_matrix, dtype=np.float64)
-        self.dist_coeffs = np.asarray(dist_coeffs, dtype=np.float64)
+        # Keep constructor calibration as a fallback for arrays and uncalibrated frames.
+        self.calibration = None
+        if camera_matrix is not None:
+            self.calibration = _calibration(camera_matrix, dist_coeffs)
+        elif dist_coeffs is not None:
+            raise ValueError('Distortion coefficients require a camera matrix')
 
-        # Bad geometry or intrinsics should fail at setup, before processing frames.
-        if (
-            self.camera_matrix.shape != (3, 3)
-            or not np.isfinite(self.camera_matrix).all()
-            or self.camera_matrix[0, 0] <= 0
-            or self.camera_matrix[1, 1] <= 0
-            or not np.isfinite(self.dist_coeffs).all()
-        ):
-            raise ValueError("Invalid camera calibration")
         cfg = self.config
         if (
             not cfg.tags
@@ -246,21 +262,8 @@ class KeyboardDetector:
             if np.asarray(point).shape != (3,) or not np.isfinite(point).all():
                 raise ValueError("Key centers must be finite XYZ coordinates in meters")
 
-        # Support both OpenCV's class-based detector and its older function API.
-        dictionary = cv2.aruco.getPredefinedDictionary(
-            getattr(cv2.aruco, TAG_DICTIONARY)
-        )
-        params = (
-            cv2.aruco.DetectorParameters()
-            if hasattr(cv2.aruco, "DetectorParameters")
-            else cv2.aruco.DetectorParameters_create()
-        )
-        params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-        self.detector = (
-            cv2.aruco.ArucoDetector(dictionary, params)
-            if hasattr(cv2.aruco, "ArucoDetector")
-            else (dictionary, params)
-        )
+        # Small keyboard tags benefit from subpixel refinement.
+        self.detector = create_detector(TAG_DICTIONARY, refine_corners=True)
 
         # Evaluate pose agreement across the whole keyboard, not just a tag center.
         self.probes = np.array(
@@ -312,9 +315,9 @@ class KeyboardDetector:
         return tuple(ids[:1]), "single_tag" if len(ids) == 1 else "fallback"
 
     def detect(
-        self, image: NDArray[np.uint8], key: Optional[str] = None
+        self, image: Frame | NDArray[np.uint8], key: Optional[str] = None
     ) -> DetectionResult:
-        """Process a uint8 BGR/grayscale image; key=None returns the full map.
+        """Process a Frame or uint8 BGR/grayscale array. key=None returns the full map.
 
         A specific key (case-insensitive) returns a one-entry locations map.
         Missing/ambiguous detections return success=False, never stale locations.
@@ -323,6 +326,13 @@ class KeyboardDetector:
             KeyError: The requested key is absent from the configured layout.
             ValueError: The image is empty or is not uint8 grayscale/BGR.
         """
+        # Frame calibration applies only to this call. Never mix lens models.
+        calibration = self.calibration
+        if isinstance(image, Frame):
+            if image.camera_matrix is not None:
+                calibration = _calibration(image.camera_matrix, image.dist_coeffs)
+            image = image.bgr
+
         if key is not None:
             key = key.upper()
             if key not in self.config.key_locations_m:
@@ -334,27 +344,31 @@ class KeyboardDetector:
             or not (image.ndim == 2 or (image.ndim == 3 and image.shape[2] == 3))
         ):
             raise ValueError("Expected a nonempty uint8 grayscale or BGR image")
+        if calibration is None:
+            raise ValueError('Provide a camera matrix on the Frame or KeyboardDetector')
+
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
-        if isinstance(self.detector, tuple):
-            dictionary, params = self.detector
-            corners, ids, _ = cv2.aruco.detectMarkers(
-                gray, dictionary, parameters=params
-            )
-        else:
-            corners, ids, _ = self.detector.detectMarkers(gray)
-        return self._from_markers(corners, ids, key)
+        corners, ids, _ = detect_markers(gray, self.detector)
+        return self._from_markers(corners, ids, key, calibration=calibration)
 
     def _from_markers(
         self,
         corners: Sequence[FloatArray],
         ids: Optional[NDArray[np.integer]],
         key: Optional[str] = None,
+        *,
+        calibration: Calibration | None = None,
     ) -> DetectionResult:
         """Estimate, select, and combine poses from decoded marker observations.
 
         This separate geometry stage also allows tests to supply exact synthetic
         corner observations without running the image detector.
         """
+        calibration = calibration or self.calibration
+        if calibration is None:
+            raise ValueError('Keyboard pose requires camera calibration')
+        camera_matrix, dist_coeffs = calibration
+
         detected_ids = (
             [] if ids is None else [int(i) for i in np.asarray(ids).reshape(-1)]
         )
@@ -392,8 +406,8 @@ class KeyboardDetector:
                 ok, rvec, tvec = cv2.solvePnP(
                     tag.corners(),
                     observed[tag.tag_id],
-                    self.camera_matrix,
-                    self.dist_coeffs,
+                    camera_matrix,
+                    dist_coeffs,
                     flags=cv2.SOLVEPNP_ITERATIVE,
                 )
                 if ok and np.isfinite(rvec).all() and np.isfinite(tvec).all():
@@ -415,19 +429,12 @@ class KeyboardDetector:
         if len(selected) > 1:
             # Fit one rigid pose to all selected tag corners, rather than average Euler angles.
             try:
-                ok, rvec, tvec = cv2.solvePnP(
-                    object_points,
-                    image_points,
-                    self.camera_matrix,
-                    self.dist_coeffs,
-                    rvec,
-                    tvec,
-                    True,
-                    flags=cv2.SOLVEPNP_ITERATIVE,
+                # Start at the consensus seed and explicitly converge the joint fit.
+                rvec, tvec = cv2.solvePnPRefineLM(
+                    object_points, image_points, camera_matrix, dist_coeffs,
+                    rvec, tvec, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 1e-12),
                 )
             except cv2.error:
-                return failure("Combined pose estimation failed")
-            if not ok:
                 return failure("Combined pose estimation failed")
         if not np.isfinite(rvec).all() or not np.isfinite(tvec).all():
             return failure("Nonfinite keyboard pose")
@@ -443,10 +450,10 @@ class KeyboardDetector:
             return failure("Predicted keys lie behind camera")
 
         pixels = cv2.projectPoints(
-            points, rvec, tvec, self.camera_matrix, self.dist_coeffs
+            points, rvec, tvec, camera_matrix, dist_coeffs
         )[0].reshape(-1, 2)
         reprojected = cv2.projectPoints(
-            object_points, rvec, tvec, self.camera_matrix, self.dist_coeffs
+            object_points, rvec, tvec, camera_matrix, dist_coeffs
         )[0].reshape(-1, 2)
         rms = float(np.sqrt(np.mean(np.sum((reprojected - image_points) ** 2, axis=1))))
 
