@@ -4,11 +4,11 @@
 
 ## Share one frame across detectors
 
-The caller owns capture. All three detectors accept a [Frame](perception/types.py). Object and marker detectors return lists. The keyboard detector returns one result with an empty key map on detection failure. Keep `draw=False` during measurement so overlays cannot affect another detector or the foreground mask.
+The caller owns capture. All three detectors accept a [Frame](perception/types.py). Object and marker detectors return lists. The keyboard detector returns one result with an empty key map on detection failure. Use `draw_detections()` for a separate YOLO preview image. Keep ArUco drawing disabled when sharing input pixels.
 
 | Component | Output per detection |
 | --- | --- |
-| [ObjectDetector](object_detection_camera.py) | Class ID, label, confidence, half-open pixel box |
+| [ObjectDetector](perception/detector.py) | Class ID, label, confidence, half-open pixel box |
 | [MarkerDetector](perception/aruco.py) | ID, camera XYZ and range in meters, horizontal and vertical bearings in degrees |
 | [KeyboardDetector](perception/keyboard.py) | Rigid keyboard pose, tag agreement and key centers in pixels and camera meters |
 
@@ -41,7 +41,9 @@ Timestamp matching limits motion error. Registration maps measurements between t
 - **Live** — Pass the result of `create_color_depth_alignment()` to [read_realsense_frame](realsense_init.py). Omit it to retain the raw depth grid.
 - **Recorded** — Run [extraction](extract_db3_frames.py) with `--align-depth` into a fresh directory. Use `aligned_depth/` for color boxes. Preserve `depth/` for the original sensor grid.
 
-Recorded registration assumes undistorted images and known depth units. When samples collide, the nearest color-camera Z wins. Holes remain zero. Sparse valid pixels and orange background objects can bias the masked median.
+Recorded registration assumes undistorted images and known depth units. When samples collide, the nearest color-camera Z wins. Holes remain zero. Sparse valid pixels and background objects can bias the median.
+
+[Localization](perception/localization.py) preserves detection order. Missing depth or an empty set of valid pixels gives `depth_m=None`. Misaligned grids and invalid scales raise errors. Callers can provide a full-frame foreground mask so object-specific appearance rules stay outside the estimator.
 
 ## Preserve metric scale
 

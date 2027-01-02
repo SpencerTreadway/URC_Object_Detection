@@ -10,7 +10,7 @@ import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from object_detection_camera import ObjectDetector
+from perception.detector import ObjectDetector
 from perception.types import Frame
 from scripts.build_manifest import check_splits
 from scripts.refine_prelabels import iou

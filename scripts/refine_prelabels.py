@@ -92,7 +92,7 @@ def evaluate(rows, dataset, original, output):
 # --- Proposal export ---
 
 def refine(args):
-    from object_detection_camera import ObjectDetector
+    from perception.detector import ObjectDetector
 
     # read the staged images and protect any earlier review output
     with (args.dataset / 'recordings.csv').open(newline='') as file:

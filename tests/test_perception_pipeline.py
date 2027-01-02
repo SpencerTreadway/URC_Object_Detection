@@ -11,7 +11,8 @@ import numpy as np
 from perception.aruco import DetectorConfig, MarkerDetector, describe_pose
 from camera_init import read_frame
 from perception.types import Detection, Frame, MarkerObservation
-from realsense_init import get_bounding_box_distance, read_realsense_frame
+from realsense_init import read_realsense_frame
+from perception.localization import get_bounding_box_distance
 
 # --- Acquisition and depth ---
 
@@ -62,8 +63,7 @@ class AcquisitionTests(unittest.TestCase):
         mask = np.zeros((2, 3), dtype=bool)
         mask[1, 2] = True
         self.assertEqual(get_bounding_box_distance(frame, (1, 0, 3, 2), mask), 5.0)
-        with self.assertRaises(RuntimeError):
-            get_bounding_box_distance(frame, (0, 0, 2, 2), mask)
+        self.assertIsNone(get_bounding_box_distance(frame, (0, 0, 2, 2), mask))
 
     def test_color_intrinsics_survive_missing_depth(self):
         # simulate a color frame arriving without its paired depth image
@@ -86,8 +86,7 @@ class AcquisitionTests(unittest.TestCase):
     def test_unusable_depth(self):
         frame = Frame(np.zeros((2, 3, 3), dtype=np.uint8), 0.0)
         box = (0, 0, 3, 2)
-        with self.assertRaises(ValueError):
-            get_bounding_box_distance(frame, box)
+        self.assertIsNone(get_bounding_box_distance(frame, box))
 
         # Identical dimensions do not establish registration.
         frame.depth = np.ones((2, 3), dtype=np.uint16)
@@ -129,9 +128,9 @@ class DetectorTests(unittest.TestCase):
         np.testing.assert_array_equal(frame.bgr, image)
 
     @unittest.skipUnless(find_spec('ultralytics'), 'Requires requirements/yolo.txt')
-    @patch('object_detection_camera.YOLO')
+    @patch('perception.detector.YOLO')
     def test_yolo_uses_color_pixels(self, model):
-        from object_detection_camera import ObjectDetector
+        from perception.detector import ObjectDetector
 
         # supply fractional box edges to check outward rounding during conversion
         result = Mock()

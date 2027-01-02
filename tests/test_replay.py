@@ -9,7 +9,7 @@ import numpy as np
 
 from perception.replay import replay
 from perception.types import Frame
-from realsense_init import get_bounding_box_distance
+from perception.localization import get_bounding_box_distance
 
 class ReplayTests(unittest.TestCase):
     def setUp(self):

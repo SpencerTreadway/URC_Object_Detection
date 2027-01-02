@@ -113,7 +113,7 @@ def gallery(folder, failures):
 def benchmark(args):
     import torch
     import ultralytics
-    from object_detection_camera import ObjectDetector
+    from perception.detector import ObjectDetector
 
     # read validation rows only, leaving reserved test frames out of inference
     with args.manifest.open(newline='') as file:

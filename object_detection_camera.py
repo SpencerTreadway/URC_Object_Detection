@@ -5,11 +5,11 @@ import argparse
 from collections.abc import Callable
 
 import cv2
-import numpy as np
-from ultralytics import YOLO
 
 from camera_init import open_camera, read_frame
-from perception.types import Detection, Frame
+from perception.localization import localize_detections
+from perception.types import Detection, LocalizedDetection
+from perception.detector import ObjectDetector, draw_detections
 
 def parse_source(value: str) -> int | str:
     """Treat numeric sources as camera indices and other values as URLs."""
@@ -18,34 +18,6 @@ def parse_source(value: str) -> int | str:
         return int(value)
     except ValueError:
         return value
-
-# --- Single-frame detection ---
-
-class ObjectDetector:
-    def __init__(self, model_path: str, confidence=0.5, image_size=640, device=None):
-        # Load weights once for the lifetime of the camera stream.
-        self.model = YOLO(model_path)
-        self.options = dict(conf=confidence, imgsz=image_size, device=device, verbose=False)
-
-    def detect(self, frame: Frame, *, draw: bool = False) -> list[Detection]:
-        '''Return half-open pixel boxes on a BGR frame. Only draw=True modifies the input.'''
-
-        # run inference on the color image and move the predicted boxes to CPU memory
-        result = self.model.predict(source=frame.bgr, **self.options)[0]
-        boxes = result.boxes.cpu().numpy()
-
-        # Round outward so slicing retains every pixel intersecting the predicted box.
-        detections = []
-        for coords, cls, score in zip(boxes.xyxy, boxes.cls, boxes.conf):
-            left, top = np.floor(coords[:2]).astype(int)
-            right, bottom = np.ceil(coords[2:]).astype(int)
-            box = (int(left), int(top), int(right), int(bottom))
-            detections.append(Detection(int(cls), result.names[int(cls)], float(score), box))
-
-        # annotate the input only when the caller requests a preview
-        if draw:
-            frame.bgr[:] = result.plot()
-        return detections
 
 # --- Live capture ---
 
@@ -57,6 +29,7 @@ def run(
     device: str | None,
     *,
     on_detections: Callable[[list[Detection]], None] | None = None,
+    on_localizations: Callable[[list[LocalizedDetection]], None] | None = None,
     preview: bool = True,
 ) -> None:
     """Capture frames and draw detections until q or Escape is pressed."""
@@ -68,16 +41,22 @@ def run(
         while True:
             # capture a frame and run inference before drawing the preview window
             frame = read_frame(camera)
-            detections = detector.detect(frame, draw=preview)
+            detections = detector.detect(frame)
 
             # send the current observations to the caller, including empty results
             if on_detections is not None:
                 on_detections(detections)
 
+            # localize the detections
+            localized_detections = localize_detections(frame, detections)
+
+            if on_localizations is not None:
+                on_localizations(localized_detections)
+
             # Headless consumers still receive callbacks on frames with no detections.
             if not preview:
                 continue
-            cv2.imshow('Object detection', frame.bgr)
+            cv2.imshow('Object detection', draw_detections(frame.bgr, detections))
 
             # wait for a key press and exit if q or Escape is pressed
             key = cv2.waitKey(1) & 0xFF

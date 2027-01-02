@@ -2,6 +2,7 @@
 
 Train single-class YOLO detectors from RealSense recordings and estimate ArUco marker poses.
 
+- [Depth estimation benchmark and reproduction command](benchmarks/depth_estimation.md)
 - [YOLO11n baseline, corrected models and failure gallery](benchmarks/detection_baseline.md)
 - [Hammer cross-session experiments and results](docs/reports/HAMMER_EXPERIMENTS.md)
 - [Controller dataset and future captures](docs/reports/CONTROLLER_DATASET.md)

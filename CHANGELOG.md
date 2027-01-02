@@ -2,6 +2,10 @@
 
 Selected changes, newest first. See [Design](DESIGN.md) for rationale and [Learning](LEARNING.md) for a walkthrough.
 
+## 2027-01-01
+
+- Separated YOLO inference and drawing from capture. Added clipped detections, optional axial depth, regression tests and a [100-box depth benchmark](benchmarks/depth_estimation.md). Foreground masks are supplied by the caller.
+
 ## 2026-12-31
 
 - Moved keyboard detection and reusable ArUco inference into `perception/`. Added per-frame calibration, explicit joint pose refinement and a calibration regression test. Documented [placeholder K552 geometry](docs/KEYBOARD_DETECTOR.md).

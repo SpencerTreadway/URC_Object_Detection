@@ -31,6 +31,15 @@ class Detection:
     # store left, top, right and bottom in pixels with exclusive right and bottom edges
     bounding_box: tuple[int, int, int, int]
 
+# --- Depth-aware detection ---
+
+@dataclass(frozen=True)
+class LocalizedDetection:
+    '''A detection with optional forward depth in meters.'''
+
+    detection: Detection
+    depth_m: float | None
+
 # --- Fiducial marker observations ---
 
 @dataclass(frozen=True, slots=True)

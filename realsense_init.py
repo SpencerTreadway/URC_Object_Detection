@@ -1,5 +1,4 @@
 import numpy as np
-import cv2
 
 from perception.types import Frame
 
@@ -112,41 +111,3 @@ def get_depth_distance(depth_frame, x: int, y: int) -> float:
     '''Return the distance in meters at one depth-frame pixel.'''
 
     return float(depth_frame.get_distance(x, y))
-
-def orange_hammer_mask(frame: np.ndarray) -> np.ndarray:
-    '''Initial HSV heuristic for saturated orange plastic in a BGR frame.'''
-
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-    return cv2.inRange(hsv, (0, 90, 80), (22, 255, 255)) > 0
-
-def get_bounding_box_distance(frame: Frame, bounding_box: tuple[int, int, int, int], mask: np.ndarray | None = None) -> float:
-    '''Median axial depth in meters. Color boxes and masks require color-aligned Z16.'''
-
-    # verify that color box coordinates can index the depth array in this frame
-    if frame.depth is None:
-        raise ValueError('Depth data is required to measure distance')
-    if frame.depth_scale is None or not np.isfinite(frame.depth_scale) or frame.depth_scale <= 0:
-        raise ValueError('Depth scale must be positive and finite')
-    if not frame.aligned or frame.depth.shape != frame.bgr.shape[:2]:
-        raise ValueError('Depth data must be aligned to the color frame')
-
-    depth = np.asanyarray(frame.depth)
-    height, width = depth.shape
-    left, top, right, bottom = bounding_box
-
-    # Clip before slicing so negative box edges cannot wrap around the image.
-    roi = np.s_[max(0, top):min(height, max(0, bottom)), max(0, left):min(width, max(0, right))]
-    pixels = depth[roi]
-
-    # Zero marks missing depth. Restrict the same region to foreground when available.
-    valid = pixels > 0
-    if mask is not None:
-        if mask.shape != depth.shape:
-            raise ValueError('Expected a full-frame mask matching the depth image')
-        valid &= mask[roi].astype(bool)
-
-    if not valid.any():
-        raise RuntimeError('No valid depth data was found in the bounding box')
-
-    # Convert the median from sensor units to meters once per box.
-    return float(np.median(pixels[valid]) * frame.depth_scale)
